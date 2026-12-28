@@ -95,17 +95,34 @@ function isPortable() {
 }
 
 /**
- * Linux. Подменить себя на месте умеет только AppImage: это один файл, и его
- * путь оболочка AppImage кладёт в $APPIMAGE. Версию из .deb обновляет
- * пакетный менеджер (apt, «Программы») — ей файла нет, и интерфейс откроет
- * страницу релиза: скачать новый .deb и поставить поверх.
+ * Чем приложение поставлено на Linux: "appimage", "deb" или "" — не знаем.
+ *
+ * AppImage сам сообщает свой путь в $APPIMAGE, а в пакет electron-builder
+ * кладёт рядом с программой файл package-type.
+ */
+function linuxPackage() {
+  if (process.platform !== "linux") return "";
+  if (process.env.APPIMAGE) return "appimage";
+  try {
+    const type = fs.readFileSync(path.join(process.resourcesPath, "package-type"), "utf8").trim();
+    return type === "deb" ? "deb" : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Linux: файл той же породы, что и установленная версия. Из исходников или
+ * чужого пакета ставить нечего — интерфейс откроет страницу релиза.
  */
 function pickLinuxAsset(assets) {
-  if (!process.env.APPIMAGE) return null;
-  const images = (assets || []).filter((a) => /\.AppImage$/i.test(a.name || ""));
-  if (!images.length) return null;
+  const kind = linuxPackage();
+  if (!kind) return null;
+  const ext = kind === "deb" ? /\.deb$/i : /\.AppImage$/i;
+  const files = (assets || []).filter((a) => ext.test(a.name || ""));
+  if (!files.length) return null;
   const arch = process.arch === "arm64" ? /(arm64|aarch64)/i : /(x86_64|amd64|x64)/i;
-  const asset = images.find((a) => arch.test(a.name)) || images[0];
+  const asset = files.find((a) => arch.test(a.name)) || files[0];
   return { name: asset.name, url: asset.browser_download_url, size: asset.size || 0 };
 }
 
@@ -150,6 +167,9 @@ async function readCache() {
   try {
     const raw = JSON.parse(await fsp.readFile(cacheFile, "utf8"));
     if (raw?.repo !== REPO) return null;
+    // В кэше уже выбран файл релиза, а AppImage и .deb держат данные в одной
+    // папке: чужой выбор не годится.
+    if ((raw.kind || "") !== linuxPackage()) return null;
     return raw;
   } catch {
     return null;
@@ -212,7 +232,7 @@ async function runCheck({ force = false } = {}) {
   try {
     state.releases = await requestReleases();
     state.checkedAt = Date.now();
-    await writeCache({ repo: REPO, checkedAt: state.checkedAt, releases: state.releases });
+    await writeCache({ repo: REPO, kind: linuxPackage(), checkedAt: state.checkedAt, releases: state.releases });
     log.info(`обновления: получено релизов ${state.releases.length}, текущая ${app.getVersion()}`);
   } catch (e) {
     // Нет сети — это не ошибка приложения: кнопка просто останется серой.
@@ -244,17 +264,28 @@ async function install(tag, onProgress) {
   if (!release.asset) return { ok: false, error: "no-asset", url: release.url };
 
   downloading = true;
-  const dir = path.join(app.getPath("temp"), "BlueGem-updates");
-  const file = path.join(dir, release.asset.name);
+  let dir = path.join(app.getPath("temp"), "BlueGem-updates");
+  let file = "";
   try {
-    await fsp.mkdir(dir, { recursive: true });
+    if (process.platform === "linux") {
+      // /tmp на Linux общий, а .deb ставится от имени администратора: в папку
+      // с известным именем другой пользователь мог бы подложить свой пакет.
+      // mkdtemp создаёт новую, закрытую для остальных.
+      dir = await fsp.mkdtemp(path.join(app.getPath("temp"), "BlueGem-update-"));
+    } else {
+      await fsp.mkdir(dir, { recursive: true });
+    }
+    file = path.join(dir, path.basename(release.asset.name));
     await download(release.asset, file, onProgress);
 
     log.info(`установка версии ${release.version} из ${file}`);
     if (process.platform === "linux") {
-      await replaceAppImage(file);
+      const deb = linuxPackage() === "deb";
+      if (deb) await installDeb(file); else await replaceAppImage(file);
+      await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+      relaunchAfterExit(deb ? process.execPath : process.env.APPIMAGE);
       setTimeout(() => app.quit(), 600);
-      return { ok: true, path: file };
+      return { ok: true, restart: true };
     }
     if (isPortable()) {
       await replacePortable(file);
@@ -269,8 +300,9 @@ async function install(tag, onProgress) {
     return { ok: true, path: file };
   } catch (e) {
     log.warn(`установка не удалась: ${e.message}`);
-    await fsp.rm(file, { force: true }).catch(() => {});
-    return { ok: false, error: e.message || String(e) };
+    if (process.platform === "linux") await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
+    else if (file) await fsp.rm(file, { force: true }).catch(() => {});
+    return { ok: false, error: e.message || String(e), url: release.url };
   } finally {
     downloading = false;
   }
@@ -313,9 +345,7 @@ async function replacePortable(file) {
  * На Linux запущенный файл можно заменить переименованием: процесс держит
  * старый файл открытым, а по пути уже лежит новый. Новый кладём рядом и
  * переименовываем поверх — это атомарно, полускопированного файла по пути
- * $APPIMAGE не бывает. Запустить его сразу нельзя: второй экземпляр упрётся
- * в блокировку единственного окна и закроется. Поэтому запуск делает
- * короткий sh-скрипт, дождавшись, пока этот процесс завершится.
+ * $APPIMAGE не бывает.
  */
 async function replaceAppImage(file) {
   const target = process.env.APPIMAGE;
@@ -324,8 +354,48 @@ async function replaceAppImage(file) {
   await fsp.copyFile(file, next);
   await fsp.chmod(next, 0o755);
   await fsp.rename(next, target);
-  await fsp.rm(file, { force: true }).catch(() => {});
+}
 
+/**
+ * Поставить .deb поверх нынешнего. Пакет принадлежит системе, поэтому нужны
+ * права администратора: pkexec показывает обычное системное окно с паролем.
+ *
+ * apt-get, а не dpkg: он доставит зависимости, если новой версии нужны новые.
+ * --allow-downgrades — для отката, --no-remove — чтобы ради нас из системы
+ * ничего не удалили.
+ */
+async function installDeb(file) {
+  const args = [
+    "/usr/bin/apt-get", "install", "-y", "--reinstall", "--allow-downgrades", "--no-remove",
+    // Систему может обновлять кто-то ещё — подождём, а не откажем сразу.
+    "-o", "DPkg::Lock::Timeout=120",
+    file,
+  ];
+  const { code, tail } = await new Promise((resolve, reject) => {
+    const child = spawn("pkexec", args, { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    const keep = (chunk) => { out = (out + chunk).slice(-2000); };
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
+    // Нет самого pkexec — спросить пароль нечем.
+    child.on("error", (e) => (e.code === "ENOENT" ? resolve({ code: 127, tail: "pkexec not found" }) : reject(e)));
+    child.on("close", (status) => resolve({ code: status, tail: out.trim() }));
+  });
+  if (code === 0) return;
+  log.warn(`установка .deb: код ${code}\n${tail}`);
+  // 126 и 127 — ответы самого pkexec: окно закрыли; прав не дали.
+  if (code === 126) throw new Error("cancelled");
+  if (code === 127) throw new Error("no-rights");
+  const lines = tail.split("\n").filter((l) => /^(E:|dpkg: error)/.test(l));
+  throw new Error(lines.pop() || `apt-get: ${code}`);
+}
+
+/**
+ * Запустить новую версию, когда закроется эта. Сразу нельзя: второй экземпляр
+ * упрётся в блокировку единственного окна и закроется. Поэтому запуск делает
+ * короткий sh-скрипт, дождавшись, пока этот процесс завершится.
+ */
+function relaunchAfterExit(target) {
   const script = 'while kill -0 "$1" 2>/dev/null; do sleep 0.5; done; exec "$2"';
   spawn("/bin/sh", ["-c", script, "sh", String(process.pid), target], {
     detached: true,

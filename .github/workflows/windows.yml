@@ -1,0 +1,58 @@
+# Windows-сборка BlueGem без выпуска версии: установщик и портативный exe.
+# Запускается вручную (Actions → Windows → Run workflow) и когда меняется сам
+# этот файл. Файлы — в артефактах прогона, каждый отдельно.
+#
+# Выпуск версии с файлами в релизе делает release.yml (тег 1.6.0 / v1.6.0).
+#
+# Собирается на Windows потому, что встроенный сервер замораживает PyInstaller,
+# а он собирает только под ту систему, на которой запущен.
+name: Windows
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Backend environment
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+      - name: Install dependencies
+        run: |
+          npm ci
+          cd frontend && yarn install --frozen-lockfile --ignore-engines --network-timeout 600000
+      - name: Build
+        run: npm run dist -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlueGem-Setup
+          path: release/BlueGem-Setup-*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlueGem-portable
+          path: release/BlueGem-*-portable.exe
+          if-no-files-found: error

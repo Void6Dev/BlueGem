@@ -88,13 +88,19 @@ export default function UpdateCenter() {
         if (res.error === "no-asset") {
           openExternal(res.url || RELEASES_URL);
           toast.message(t("update.noAsset"));
+        } else if (res.error === "cancelled") {
+          // Linux: окно с паролем закрыли сами — это не сбой.
+          toast.message(t("update.installCancelled"));
+        } else if (res.error === "no-rights") {
+          openExternal(res.url || RELEASES_URL);
+          toast.message(t("update.noRights"));
         } else {
           toast.error(t("update.installFailed", { error: res.error || "" }));
         }
         return;
       }
-      // Портативной сборке подменить себя нельзя: файл скачан и показан в папке.
-      if (res.portable) toast.success(t("update.portableDone"));
+      // Портативная и Linux: новая версия уже на месте, установщика не будет.
+      if (res.portable || res.restart) toast.success(t("update.portableDone"));
       else toast.success(t("update.launching"));
     } finally {
       setBusyTag("");
