@@ -72,7 +72,7 @@ export default function CommandPalette({ open, onClose, commands = [], nodes = [
 
   return (
     <div
-      className="sw-palette-host sw-overlay-in fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/45 backdrop-blur-sm"
+      className="sw-palette-host sw-overlay-in fixed inset-0 z-[90] flex items-start justify-center pt-[12vh] px-4 bg-black/45 backdrop-blur-sm"
       onClick={onClose}
       data-testid="command-palette"
     >

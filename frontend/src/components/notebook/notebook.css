@@ -1,0 +1,225 @@
+/* Блокнот на весь экран: записи — документ — структура.
+   Рамок вокруг текста нет: рабочая область и есть лист. Боковые панели на тон
+   темнее, чтобы взгляд сам держался середины. */
+
+.sw-nb {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: var(--sw-surface);
+  color: var(--sw-text);
+}
+
+/* ---------------- верхняя строка ---------------- */
+
+.sw-nb-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--sw-border);
+  background: var(--sw-surface-0);
+}
+.sw-nb-btn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--sw-text-dim);
+  transition: background-color 0.14s var(--sw-ease), color 0.14s var(--sw-ease);
+}
+.sw-nb-btn:hover:not(:disabled), .sw-nb-btn.is-on { background: var(--sw-hover); color: var(--sw-text); }
+.sw-nb-btn:disabled { opacity: 0.35; }
+.sw-nb-crumb { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 13px; white-space: nowrap; }
+.sw-nb-crumb b { font-weight: 600; }
+.sw-nb-type { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; }
+.sw-nb-status { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; font-size: 11px; color: var(--sw-text-mute); }
+.sw-nb-jump {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin-right: 4px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--sw-border);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--sw-text-dim);
+}
+.sw-nb-jump:hover { border-color: var(--sw-border-strong); color: var(--sw-text); }
+
+.sw-nb-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 10;
+  width: 250px;
+  padding: 6px;
+  border: 1px solid var(--sw-border);
+  border-radius: 12px;
+  background: var(--sw-surface);
+  box-shadow: var(--sw-elev-3);
+}
+.sw-nb-opt { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 4px 8px; border-radius: 8px; font-size: 13px; }
+label.sw-nb-opt { cursor: pointer; }
+label.sw-nb-opt:hover { background: var(--sw-hover); }
+.sw-nb-size { display: inline-flex; align-items: center; gap: 4px; }
+.sw-nb-size b { min-width: 24px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sw-nb-size button { width: 26px; height: 26px; border-radius: 7px; background: var(--sw-surface-2); font-size: 15px; line-height: 1; }
+.sw-nb-size button:hover { background: var(--sw-surface-3); }
+.sw-nb-size button:disabled { opacity: 0.4; }
+
+/* ---------------- боковые панели ---------------- */
+
+.sw-nb-body { flex: 1; min-height: 0; display: flex; }
+.sw-nb-side { flex: none; min-height: 0; background: var(--sw-surface-0); font-size: 13px; }
+.sw-nb-side.is-left { width: 256px; display: flex; flex-direction: column; border-right: 1px solid var(--sw-border); }
+.sw-nb-side.is-right { width: 272px; padding: 6px 10px 24px; border-left: 1px solid var(--sw-border); }
+.sw-nb-side button { text-align: left; }
+
+.sw-nb-find { flex: none; display: flex; align-items: center; gap: 8px; margin: 10px 10px 6px; padding: 0 4px 0 10px; height: 32px; border: 1px solid var(--sw-border); border-radius: 9px; color: var(--sw-text-mute); }
+.sw-nb-find:focus-within { border-color: color-mix(in srgb, var(--sw-accent) 60%, var(--sw-border)); }
+.sw-nb-find input { flex: 1; min-width: 0; background: transparent; outline: none; box-shadow: none; font-size: 12.5px; color: var(--sw-text); }
+.sw-nb-find button { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--sw-text-dim); }
+.sw-nb-find button:hover { background: var(--sw-hover); color: var(--sw-text); }
+.sw-nb-scroll { flex: 1; min-height: 0; padding: 0 8px 20px; }
+.sw-nb-group { width: 100%; display: flex; align-items: center; gap: 7px; height: 28px; margin-top: 6px; padding: 0 6px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--sw-text-dim); }
+.sw-nb-group:hover { background: var(--sw-hover); }
+.sw-nb-group > svg { flex: none; transition: transform 0.14s var(--sw-ease); }
+.sw-nb-group[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.sw-nb-group small { margin-left: auto; font-weight: 400; color: var(--sw-text-mute); }
+.sw-nb-note { width: 100%; display: block; padding: 5px 8px 5px 25px; border-radius: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sw-text-dim); }
+.sw-nb-note:hover { background: var(--sw-hover); color: var(--sw-text); }
+.sw-nb-note[aria-current] { background: color-mix(in srgb, var(--sw-accent) 15%, transparent); color: var(--sw-text); font-weight: 600; }
+.sw-nb-empty { width: 100%; margin-top: 8px; padding: 10px; border: 1px dashed var(--sw-border-strong); border-radius: 9px; font-size: 12.5px; color: var(--sw-text-dim); }
+.sw-nb-empty:hover { color: var(--sw-text); background: var(--sw-hover); }
+
+.sw-nb-side h3 { display: flex; align-items: center; gap: 7px; margin: 18px 0 6px; padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--sw-text-dim); }
+.sw-nb-side h3:first-child { margin-top: 10px; }
+.sw-nb-side h3 small { margin-left: auto; font-weight: 400; color: var(--sw-text-mute); }
+.sw-nb-hint { margin: 0; padding: 2px 8px; font-size: 12.5px; line-height: 1.5; color: var(--sw-text-mute); }
+.sw-nb-head { width: 100%; display: block; padding: 4px 8px; border-radius: 7px; line-height: 1.4; color: var(--sw-text-dim); }
+.sw-nb-head:hover { background: var(--sw-hover); color: var(--sw-text); }
+.sw-nb-head[aria-current] { color: var(--sw-accent); }
+.sw-nb-mention { width: 100%; display: block; padding: 6px 8px; border-radius: 8px; }
+.sw-nb-mention:hover, .sw-nb-conn:hover { background: var(--sw-hover); }
+.sw-nb-mention b { display: block; font-weight: 600; }
+.sw-nb-mention span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 1px; font-size: 12px; line-height: 1.45; color: var(--sw-text-dim); }
+.sw-nb-conn { width: 100%; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px; }
+.sw-nb-conn svg { flex: none; }
+.sw-nb-conn small { margin-left: auto; max-width: 45%; font-size: 11px; color: var(--sw-text-mute); }
+
+/* ---------------- документ ----------------
+   Колонка текста — по центру, но сам редактор растянут на всю середину:
+   поля принадлежат ему, и выделение можно начать с любого места листа. */
+
+.sw-nb-main { flex: 1; min-width: 0; display: flex; }
+.sw-nb .sw-lmd {
+  --gw: 26px;
+  --text: 46rem;
+  --pad: max(var(--gw) + 10px, (100% - var(--text)) / 2);
+  position: relative;
+  flex: 1;
+  gap: 0;
+}
+.sw-nb .sw-lmd.has-numbers { --gw: 62px; }
+.sw-nb .sw-lmd.is-wide { --text: 74rem; }
+.sw-nb .sw-lmd-tools {
+  justify-content: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 6px 12px;
+}
+.sw-nb .sw-lmd-tool.is-source-toggle { margin-left: 8px; }
+.sw-nb .sw-lmd-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+.sw-nb .sw-lmd-scroll::-webkit-scrollbar { width: 10px; }
+.sw-nb .sw-lmd-scroll::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 10px; background: var(--sw-border-strong); background-clip: content-box; }
+.sw-nb .sw-nb-title {
+  flex: none;
+  width: 100%;
+  min-height: 0;
+  padding: 26px var(--pad) 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none !important;
+  font-family: var(--sw-font-display);
+  font-size: calc(var(--lmd-fs) * 2);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.sw-nb .sw-lmd-host { flex: 1 0 auto; display: flex; flex-direction: column; }
+.sw-nb .cm-editor { flex: 1 0 auto; }
+.sw-nb .cm-scroller { flex: 1 0 auto; height: auto; }
+.sw-nb .cm-gutters { padding-left: calc(var(--pad) - var(--gw)); min-height: 0; }
+.sw-nb .cm-lineNumbers .cm-gutterElement { min-width: 42px; box-sizing: border-box; padding: 0 6px 0 0; font-size: 11.5px; opacity: 0.75; }
+.sw-nb .cm-lineNumbers .cm-gutterElement.cm-activeLineGutter { opacity: 1; }
+.sw-nb .cm-content { align-self: stretch; padding: 4px var(--pad) 38vh 0; }
+/* Строка — это абзац: между абзацами воздух, иначе они сливаются. */
+.sw-nb .cm-line { padding: 0 0 0.42em; }
+.sw-nb .cm-line.cm-md-li { padding-bottom: 0.18em; }
+.sw-nb .cm-line.cm-md-quote { padding-bottom: 0; }
+.sw-nb .cm-line.cm-md-codeblock { padding-bottom: 0; }
+
+/* Разделы отделяет воздух. Номер строки опускаем на столько же. */
+.sw-nb .cm-line.cm-md-h1, .sw-nb .cm-gutterElement.is-h1 { padding-top: calc(var(--lmd-fs) * 1.3); }
+.sw-nb .cm-line.cm-md-h2, .sw-nb .cm-gutterElement.is-h2 { padding-top: calc(var(--lmd-fs) * 1.05); }
+.sw-nb .cm-line.cm-md-h3, .sw-nb .cm-gutterElement.is-h3 { padding-top: calc(var(--lmd-fs) * 0.7); }
+
+/* Решётки заголовка висят на полях: поставили курсор в заголовок — сам он с
+   места не сдвинулся. */
+.sw-nb .cm-md-hash {
+  display: inline-block;
+  width: 4.4em;
+  margin-left: -4.4em;
+  padding-right: 0.5em;
+  box-sizing: border-box;
+  font-size: 0.55em;
+  text-align: right;
+  white-space: pre;
+}
+
+/* Сворачивание раздела: уголок у заголовка, виден под мышью и у свёрнутых. */
+.sw-nb .cm-md-folds { width: 20px; }
+.sw-nb .cm-md-fold { width: 20px; height: 1lh; display: grid; place-items: center; cursor: pointer; opacity: 0; color: var(--sw-text-dim); transition: opacity 0.14s; }
+.sw-nb .cm-md-fold::before { content: ""; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-1px) rotate(45deg); transition: transform 0.14s; }
+.sw-nb .cm-md-fold.is-closed::before { transform: translateX(-1px) rotate(-45deg); }
+.sw-nb .sw-lmd-scroll:hover .cm-md-fold { opacity: 0.45; }
+.sw-nb .cm-md-fold:hover, .sw-nb .cm-md-fold.is-closed { opacity: 1 !important; }
+/* В строке с курсором на этом месте стоят решётки. */
+.sw-nb .cm-focused .cm-activeLineGutter .cm-md-fold:not(.is-closed) { opacity: 0 !important; }
+.sw-nb .cm-foldPlaceholder { margin-left: 6px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--sw-surface-2); color: var(--sw-text-dim); }
+
+.sw-nb .sw-lmd-panels { position: absolute; top: 46px; right: 22px; z-index: 20; width: min(440px, calc(100% - 44px)); }
+
+/* ---------------- нижняя строка ---------------- */
+
+.sw-nb-foot { flex: none; display: flex; align-items: center; gap: 16px; height: 27px; padding: 0 14px; border-top: 1px solid var(--sw-border); background: var(--sw-surface-0); font-size: 11.5px; color: var(--sw-text-mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sw-nb-foot b { font-weight: 600; color: var(--sw-accent); }
+.sw-nb-tips { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Узкое окно: панели ложатся поверх листа, а не отжимают его. */
+.sw-nb-body { position: relative; }
+@media (max-width: 1180px) { .sw-nb-side.is-right { position: absolute; inset: 0 0 0 auto; z-index: 30; box-shadow: var(--sw-elev-3); } }
+@media (max-width: 1000px) {
+  .sw-nb-side.is-left { position: absolute; inset: 0 auto 0 0; z-index: 30; box-shadow: var(--sw-elev-3); }
+  .sw-nb-jump, .sw-nb-tips { display: none; }
+  .sw-nb-foot { justify-content: flex-end; }
+}

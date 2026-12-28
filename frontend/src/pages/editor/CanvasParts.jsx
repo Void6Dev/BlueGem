@@ -79,3 +79,7 @@ export const miniMapColor = (n) => n.data?.nodeType?.color || "#64748b";
 // .sw-minimap-toggle (index.css) — кнопка стоит в её углу.
 export const MINIMAP_STYLE = { margin: 16, width: 176, height: 116 };
 export const PRO_OPTIONS = { hideAttribution: true };
+// Средняя и правая кнопки двигают холст, левая — выделяет. Модульные по той же
+// причине: новый массив на каждый рендер пересобирал бы обработчики холста.
+export const PAN_BUTTONS = [1, 2];
+export const MULTI_KEYS = ["Shift", "Control", "Meta"];

@@ -17,6 +17,10 @@ const GROUPS = [
     id: "mouse",
     // У «мыши» подпись клавиши тоже словами, поэтому ключ вместо готового текста.
     items: [
+      ["dragCanvas", "dragCanvasHint"],
+      ["panCanvas", "panCanvasHint"],
+      ["addToSelection", "addToSelectionHint"],
+      ["doubleClickNode", "doubleClickNodeHint"],
       ["dragFromPalette", "dragFromPaletteHint"],
       ["rightClickNode", "rightClickNodeHint"],
       ["rightClickEdge", "rightClickEdgeHint"],
@@ -36,9 +40,25 @@ const GROUPS = [
       ["Ctrl + C", "copy"],
       ["Ctrl + V", "paste"],
       ["Ctrl + S", "saveNode"],
+      ["Enter", "editNode"],
       ["Ctrl + Shift + E", "descFull"],
       ["Delete", "deleteSelection"],
       ["Ctrl + Z", "undo"],
+    ],
+  },
+  {
+    id: "notebook",
+    items: [
+      ["/", "slash"],
+      ["[[", "wikiLink"],
+      ["Ctrl + F", "findInText"],
+      ["Ctrl + B / I", "bold"],
+      ["Ctrl + 1 … 6", "headings"],
+      ["Ctrl + Enter", "toggleTask"],
+      ["Tab / Shift + Tab", "indentList"],
+      ["Alt + ↑ / ↓", "moveLine"],
+      ["Alt + ← / →", "history"],
+      ["lineNumber", "lineNumberHint", true],
     ],
   },
   {
