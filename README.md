@@ -36,7 +36,7 @@ Launch the application—everything starts automatically.
 | File                              | Description                                                                 |
 | --------------------------------- | --------------------------------------------------------------------------- |
 | **BlueGem-x.y.z-x86_64.AppImage** | Single file, runs on any modern distribution, updates itself from the app. |
-| **BlueGem-x.y.z-amd64.deb**       | Package for Ubuntu, Debian, Mint: menu entry and `.bgproj` association.    |
+| **BlueGem-x.y.z-amd64.deb**       | Package for Ubuntu, Debian, Mint: menu entry, `.bgproj` association, updates from the app (asks for your password). |
 
 **AppImage:** make it executable and run it:
 
@@ -47,7 +47,7 @@ chmod +x BlueGem-*.AppImage
 
 Some distributions (Ubuntu 22.04+) need FUSE 2 for AppImages: `sudo apt install libfuse2`.
 
-**deb:** `sudo apt install ./BlueGem-*.deb`, then start BlueGem from the application menu. Updates: download the new `.deb` and install it the same way (the app opens the release page for you).
+**deb:** `sudo apt install ./BlueGem-*.deb`, then start BlueGem from the application menu. Updates install from the app too: it asks for your password and restarts.
 
 Data lives in `~/.config/BlueGem`.
 

@@ -545,6 +545,8 @@ const en = {
     portableDone: "Update downloaded — the app will close and reopen updated",
     noAsset: "This release has no file for your system — opening the release page",
     installFailed: "Install failed: {error}",
+    installCancelled: "Installation cancelled",
+    noRights: "The system did not grant permission to install — opening the release page, download the .deb there",
     allVersions: "All versions",
     currentBadge: "current",
     rollback: "Roll back",
