@@ -4,7 +4,8 @@
 // редактор.
 import { useEffect } from "react";
 import { Background, BackgroundVariant, useStore as useFlowStore } from "@xyflow/react";
-import CustomNode, { FAR_ZOOM } from "@/components/CustomNode";
+import CustomNode from "@/components/CustomNode";
+import { FAR_ZOOM } from "@/components/canvas/cardLod";
 import GradientEdge from "@/components/GradientEdge";
 
 export const nodeTypes = { custom: CustomNode };
@@ -78,6 +79,7 @@ export const miniMapColor = (n) => n.data?.nodeType?.color || "#64748b";
 // холста, а для ориентира хватает и спичечного коробка. Размеры повторены в
 // .sw-minimap-toggle (index.css) — кнопка стоит в её углу.
 export const MINIMAP_STYLE = { margin: 16, width: 176, height: 116 };
+export const MINIMAP_MASK = "color-mix(in srgb, var(--sw-bg) 62%, transparent)";
 export const PRO_OPTIONS = { hideAttribution: true };
 // Средняя и правая кнопки двигают холст, левая — выделяет. Модульные по той же
 // причине: новый массив на каждый рендер пересобирал бы обработчики холста.
