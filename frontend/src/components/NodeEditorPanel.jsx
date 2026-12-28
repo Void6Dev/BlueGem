@@ -1,10 +1,9 @@
 import { lazy, Suspense, useEffect, useState, useRef, useCallback } from "react";
-import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import DockShell from "@/components/mobile/DockShell";
 import {
   X, Plus, Trash2, Copy, ImagePlus, Check, Loader2,
-  ArrowRight, ArrowLeft, Link2, ChevronDown, Maximize2, Minimize2, MoreHorizontal, Quote,
+  ArrowRight, ArrowLeft, Link2, ChevronDown, Maximize2, MoreHorizontal, Quote,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
@@ -13,6 +12,7 @@ import { NodeIcon } from "@/components/NodeIcon";
 // Редактор с живым оформлением (CodeMirror) — отдельным куском: на телефоне
 // описание пишут в системном поле, и разбирать сотни килобайт движка там незачем.
 const MarkdownEditor = lazy(() => import("@/components/MarkdownEditor"));
+const Notebook = lazy(() => import("@/components/notebook/Notebook"));
 import DateField from "@/components/chrono/DateField";
 import { scrollWithin } from "@/lib/scrollWithin";
 import { hotkey } from "@/lib/hotkey";
@@ -20,6 +20,10 @@ import { isMobileNow, pushBack, useIsMobile } from "@/lib/platform";
 import MobileDescription from "@/components/mobile/MobileDescription";
 import { tList, useT } from "@/lib/i18n";
 import { isImageRef, useImageSrc } from "@/lib/images";
+
+// Где в каком описании стоял курсор: панель и блокнот продолжают друг друга, а
+// вернувшись к записи, продолжаешь с того же места. Живёт до перезагрузки.
+const carets = new Map();
 
 const RAIL_SPRING = { type: "spring", stiffness: 420, damping: 34 };
 
@@ -61,6 +65,8 @@ export default function NodeEditorPanel({
   calendar, eras = [], fieldTemplates: projectFields, onChangeType, onLink, onUnlink,
   // Телефон: узел — страница. «Назад» (к прошлому узлу или к миру), меню типа и «⋯».
   onBack, onTypeMenu, onMore,
+  // Блокнот: содержимое узла для карточки при наведении на [[ссылку]], палитра.
+  peekNode, onOpenPalette,
 }) {
   const tr = useT();
   const [draft, setDraft] = useState(null);
@@ -145,8 +151,18 @@ export default function NodeEditorPanel({
   useEffect(() => {
     if (!focusField) return undefined;
     const which = focusField.field;
+    if (which === "notebook") { setDescFull(true); return undefined; }
     setActiveField(which);
-    const frame = requestAnimationFrame(() => {
+    let frame = 0;
+    let tries = 0;
+    const land = () => {
+      // Редактор описания приходит отдельным куском: на первом открытии его
+      // ещё может не быть — ждём, а не теряем курсор.
+      if (which !== "title" && !descRef.current && tries < 120) {
+        tries += 1;
+        frame = requestAnimationFrame(land);
+        return;
+      }
       if (which === "title") {
         // Имя живёт в шапке панели, вне прокрутки, — доводить до него нечего.
         // Прежний scrollWithin здесь теперь только сбрасывал содержимое наверх.
@@ -158,8 +174,9 @@ export default function NodeEditorPanel({
       }
       const host = descRef.current?.element();
       if (host) scrollWithin(scrollRef.current, host);
-      descRef.current?.focus();
-    });
+      descRef.current?.focus(focusField.pos);
+    };
+    frame = requestAnimationFrame(land);
     return () => cancelAnimationFrame(frame);
   }, [focusField]);
 
@@ -212,21 +229,14 @@ export default function NodeEditorPanel({
   // Кнопка «назад» на телефоне из блокнота тоже возвращает в панель.
   useEffect(() => (descFull ? pushBack(() => setDescFull(false)) : undefined), [descFull]);
 
-  // Esc из блокнота возвращает в панель, а не закрывает узел целиком. Слушаем
-  // на перехвате и глушим событие: обработчик редактора висит на всплытии и
-  // иначе успел бы закрыть всё разом.
-  useEffect(() => {
-    if (!descFull) return undefined;
-    const onKey = (e) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      setDescFull(false);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [descFull]);
+  // Из блокнота — обратно в панель, с курсором на том же месте.
+  const closeNotebook = useCallback(() => {
+    setDescFull(false);
+    requestAnimationFrame(() => {
+      const pos = carets.get(draftRef.current?.id);
+      if (pos != null) descRef.current?.focus(pos);
+    });
+  }, []);
 
   if (!node || !draft) return null;
 
@@ -315,6 +325,7 @@ export default function NodeEditorPanel({
     nodes: allNodes,
     onOpenNode,
     onCreateNode,
+    peekNode,
     onPaste: onDescPaste,
   };
 
@@ -573,7 +584,7 @@ export default function NodeEditorPanel({
             // друг другу курсор.
             <button
               data-testid="desc-return-btn"
-              onClick={() => setDescFull(false)}
+              onClick={closeNotebook}
               className="mt-2 w-full min-h-[10.5rem] rounded-lg border border-dashed sw-border-c flex flex-col items-center justify-center gap-2 text-xs sw-text-dim sw-hover"
             >
               <Maximize2 className="w-4 h-4" />
@@ -598,8 +609,8 @@ export default function NodeEditorPanel({
                 key={nodeId}
                 ref={descRef}
                 {...descEditorProps}
-                className="flex flex-col gap-2"
-                listClassName="min-h-[8rem]"
+                carets={carets}
+                caretKey={nodeId}
                 toolbarScroll
               />
               </Suspense>
@@ -951,71 +962,25 @@ export default function NodeEditorPanel({
       </div>
       )}
 
-      {/* Блокнот на весь экран. Портал в body обязателен: у панели есть
-          transform от framer, а он делает её точкой отсчёта для fixed —
-          оверлей иначе лёг бы внутрь колонки в 26rem. */}
-      {/* Без AnimatePresence: в портале она доигрывала исчезновение, но узел из
-          DOM не убирала — прозрачный оверлей оставался поверх всего и ловил
-          клики. Появление анимируем, уход мгновенный. */}
-      {descFull && createPortal(
-        (
-          (
-            <motion.div
-              key="desc-full"
-              initial={{ opacity: 0, scale: 0.985 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-0 z-[80] flex flex-col sw-panel sw-fullscreen"
-              data-testid="desc-fullscreen"
-            >
-              <div className="flex items-center justify-between gap-3 px-6 py-3 border-b sw-border-c">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="w-6 h-6 rounded-md flex items-center justify-center shrink-0"
-                    style={{ background: activeType?.color || "#64748b" }}
-                  >
-                    <NodeIcon name={activeType?.icon} className="w-3.5 h-3.5 text-white" />
-                  </span>
-                  <span className="text-sm font-semibold truncate">{draft.title || tr("common.untitled")}</span>
-                  <span className="flex items-center gap-1.5 text-[11px] sw-text-dim shrink-0 ml-2">
-                    {status === "saving" ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-                    {status === "saved" ? <Check className="w-3 h-3 text-emerald-400" /> : null}
-                    {statusLabel}
-                  </span>
-                </div>
-                <button
-                  data-testid="desc-collapse-btn"
-                  onClick={() => setDescFull(false)}
-                  title={`${tr("node.collapse")} · Esc`}
-                  className="p-1.5 rounded-md border sw-border-c sw-text-dim sw-hover shrink-0"
-                >
-                  <Minimize2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* Колонка ограничена по ширине: строка на весь монитор читается
-                  плохо, а блокнот — это про чтение и письмо. */}
-              <div className="flex-1 min-h-0 flex justify-center">
-                <div className="w-full max-w-[54rem] h-full flex flex-col px-6 sm:px-10 py-5 gap-3">
-                  <Suspense fallback={null}>
-                  <MarkdownEditor
-                    key={`full-${nodeId}`}
-                    {...descEditorProps}
-                    large
-                    className="flex-1 min-h-0 flex flex-col gap-3"
-                    listClassName="sw-mde-lg flex-1 min-h-0 sw-scroll-y pr-1"
-                  />
-                  </Suspense>
-                  <p className="text-[11px] sw-text-dim flex items-center justify-between gap-2 shrink-0">
-                    <span>{tr("node.markdownHint", { code: `[[${tr("edge.node")}]]` })}</span>
-                    <span className="font-mono-sw shrink-0">{(draft.description || "").length}</span>
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          )
-        ),
-        document.body
+      {descFull && (
+        <Suspense fallback={null}>
+          <Notebook
+            nodeId={nodeId}
+            title={draft.title || ""}
+            onTitle={(title) => set({ title })}
+            type={activeType}
+            status={status}
+            statusLabel={statusLabel}
+            editor={descEditorProps}
+            carets={carets}
+            mentions={mentions}
+            connections={connections}
+            onOpenNode={onOpenNode}
+            onCreateNode={onCreateNode}
+            onOpenPalette={onOpenPalette}
+            onClose={closeNotebook}
+          />
+        </Suspense>
       )}
     </DockShell>
   );

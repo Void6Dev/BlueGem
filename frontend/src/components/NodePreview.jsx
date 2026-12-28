@@ -1,12 +1,13 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "@xyflow/react";
 import {
-  CalendarRange, ChevronDown, Layers, Link2, MoreHorizontal, Pencil, Shapes, X,
+  BookOpen, CalendarRange, ChevronDown, Layers, Link2, MoreHorizontal, Pencil, Shapes, X,
 } from "lucide-react";
 import { NodeIcon } from "@/components/NodeIcon";
 import MarkdownView from "@/components/MarkdownView";
 import { useT } from "@/lib/i18n";
 import { useImageSrc } from "@/lib/images";
+import { sourceOffset } from "@/lib/sourceOffset";
 
 // Превью узла по одиночному клику.
 //
@@ -32,7 +33,7 @@ const below = (e) => {
 };
 
 export default function NodePreview({
-  node, nodes, onOpenEditor, onPeek, onOpenNode, onClose, onLink, onTypeMenu, onMore,
+  node, nodes, onOpenEditor, onOpenNotebook, onPeek, onOpenNode, onClose, onLink, onTypeMenu, onMore,
   // На телефоне превью живёт в шторке внизу экрана, а не рядом с карточкой:
   // места сбоку от узла там нет, а снизу до него достаёт палец.
   docked = false,
@@ -145,7 +146,14 @@ export default function NodePreview({
 
         {/* Ссылки [[узел]] в тексте живые: превью — место, где читают, а не
             холст, которому принадлежит клик по карточке. */}
-        <MarkdownView text={node.description} nodes={nodes} onOpenNode={onPeek} />
+        <div
+          data-testid="node-preview-text"
+          title={docked ? undefined : t("node.editHereHint")}
+          // Двойной щелчок по слову — правка с курсором на этом слове.
+          onDoubleClick={(e) => onOpenEditor(id, sourceOffset(e, node.description))}
+        >
+          <MarkdownView text={node.description} nodes={nodes} onOpenNode={onPeek} />
+        </div>
 
         {fields.length > 0 && (
           <div>
@@ -210,6 +218,17 @@ export default function NodePreview({
           <Pencil className="w-3.5 h-3.5" />
           {t("ctx.edit")}
         </button>
+        {onOpenNotebook && (
+          <button
+            type="button"
+            data-testid="node-preview-notebook"
+            onClick={() => onOpenNotebook(id)}
+            title={`${t("notebook.open")} · Ctrl+Shift+E`}
+            className="sw-preview-act"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+          </button>
+        )}
         <span className="flex-1" />
         <button
           type="button"

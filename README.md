@@ -9,6 +9,7 @@ Everything runs locally on your computer—no cloud, no accounts, no Internet co
 * Infinite visual graph editor
 * Multiple canvases per project
 * Rich node editor with Markdown support
+* Full-screen notebook with live Markdown, editable tables, an outline and links between notes
 * Wiki-style links (`[[Node Name]]`, `[[Node Name|shown text]]`) with backlinks ("Mentioned in")
 * Timeline generated from node dates
 * Command Palette that searches titles, descriptions and fields
@@ -119,6 +120,26 @@ On a phone, open a project file from that folder (through the drive app): if the
 | Auto Layout     | **L**        |
 | Fit to Screen   | **F**        |
 | Show Shortcuts  | **?**        |
+
+On the canvas, drag with the **left** button to select cards with a box, and with the **middle** or **right** button (or **Space** + left) to pan. **Ctrl** or **Shift** + click adds a card to the selection. Double-click a card, or press **Enter** on a selected one, to write in it; double-click an empty spot to create a note.
+
+### Notebook
+
+**Ctrl + Shift + E** opens a node's text full screen, with the project's notes on the left and the outline and links on the right.
+
+| Action                        | Shortcut                 |
+| ----------------------------- | ------------------------ |
+| Bold / italic / highlight     | **Ctrl + B / I / Shift + H** |
+| Heading level                 | **Ctrl + 1…6**           |
+| Task: add, tick, untick       | **Ctrl + Enter**         |
+| Nest a list item              | **Tab / Shift + Tab**    |
+| Insert a block                | **/**                    |
+| Link to a node                | **[[**                   |
+| Open a link being edited      | **Ctrl + click**         |
+| Back / forward between notes  | **Alt + ← / →**          |
+| Find in the text              | **Ctrl + F**             |
+
+Click a line number to select the line, or drag across the numbers to select several. Tables are edited in place: **Tab** and **Enter** move between cells and add a row at the end.
 
 ## Projects
 

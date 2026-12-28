@@ -6,7 +6,7 @@ import { hotkey } from "@/lib/hotkey";
 
 export function useEditorHotkeys(ctx) {
   const {
-    addNode, closeAll, copyNodes, duplicateNode, pasteNodes, rf, runLayout, searchRef,
+    addNode, closeAll, copyNodes, duplicateNode, editNode, openNotebook, panelOpen, pasteNodes, rf, runLayout, searchRef,
     selectedNode, setFocusMode, setShowPalette, setShowShortcuts, setSidebar, settings,
     showPalette, showShortcuts, undo,
   } = ctx;
@@ -33,6 +33,8 @@ export function useEditorHotkeys(ctx) {
         return;
       }
       if (mod && key === "f") {
+        // Курсор в тексте описания — поиск уже открылся там.
+        if (e.defaultPrevented) return;
         e.preventDefault();
         // Поиск живёт в боковой панели — свёрнутую раскрываем заодно.
         setSidebar((s) => ({ ...s, open: true }));
@@ -45,6 +47,13 @@ export function useEditorHotkeys(ctx) {
         return;
       }
       if (typing || showPalette) return;
+      // Выбранная карточка: Enter — писать в ней, Ctrl+Shift+E — в блокноте.
+      // Открытую панель Ctrl+Shift+E разворачивает сама.
+      const picked = rf.getNodes().filter((n) => n.selected);
+      if (picked.length === 1 && !panelOpen) {
+        if (mod && e.shiftKey && key === "e") { e.preventDefault(); openNotebook(picked[0].id); return; }
+        if (e.key === "Enter" && !mod && tag !== "button" && tag !== "a") { e.preventDefault(); editNode(picked[0].id); return; }
+      }
       if (mod && key === "d") {
         e.preventDefault();
         // Узлы спрашиваем у React Flow, а не держим их в зависимостях эффекта:
@@ -72,5 +81,5 @@ export function useEditorHotkeys(ctx) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedNode, duplicateNode, addNode, runLayout, rf, settings, undo, closeAll,
-      showPalette, showShortcuts, copyNodes, pasteNodes]);
+      showPalette, showShortcuts, copyNodes, pasteNodes, editNode, openNotebook, panelOpen]);
 }

@@ -32,9 +32,11 @@
 }
 .sw-lmd-tool:hover { background: var(--sw-hover); color: var(--sw-text); }
 .sw-lmd-tool.is-on { color: var(--sw-accent); background: color-mix(in srgb, var(--sw-accent) 12%, transparent); }
+.sw-lmd-tool.is-source-toggle { margin-left: auto; }
 
 /* ---------------- сам текст ---------------- */
 
+.sw-lmd-scroll { min-width: 0; }
 .sw-lmd-host { min-width: 0; cursor: text; }
 .sw-lmd .cm-editor { background: transparent; color: var(--sw-text); }
 .sw-lmd .cm-editor.cm-focused { outline: none; }
@@ -46,13 +48,15 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
-.sw-lmd.is-large .cm-content { font-size: 17px; line-height: 1.75; max-width: 46rem; }
+.sw-lmd.is-large .cm-content { font-size: var(--lmd-fs); line-height: 1.7; }
 .sw-is-mobile .sw-lmd .cm-content { font-size: 16.5px; line-height: 1.7; }
 .sw-lmd .cm-line { padding: 0; }
 .sw-lmd .cm-cursor { border-left: 2px solid var(--sw-accent); }
 .sw-lmd .cm-selectionBackground,
 .sw-lmd .cm-focused .cm-selectionBackground,
-.sw-lmd .cm-content ::selection { background: color-mix(in srgb, var(--sw-accent) 26%, transparent) !important; }
+/* Цвет букв остаётся своим: общий белый (index.css) на светлом тоне выделения
+   в светлой теме не читался. */
+.sw-lmd .cm-content ::selection { background: color-mix(in srgb, var(--sw-accent) 26%, transparent) !important; color: inherit; }
 .sw-lmd .cm-placeholder { color: var(--sw-text-mute); font-style: normal; }
 
 /* Общее кольцо :focus-visible (index.css) ложилось на само поле CodeMirror —
@@ -61,25 +65,24 @@
 .sw-lmd .cm-content:focus-visible { box-shadow: none; border-radius: 0; }
 
 /* ---------------- номера и линии строк (компьютер) ----------------
-   Слева — номер строки, под каждой строкой — тонкая линия: видно, где
-   кончается одна строка и начинается другая, даже когда длинный абзац
-   перенесён на несколько рядов. Линия идёт и под номером, поэтому номер
-   однозначно привязан к своей строке. Строка с курсором подсвечена вместе
-   с номером. CodeMirror сам меряет высоту каждой строки и выравнивает по ней
-   колонку номеров, так что заголовки и списки не сбивают счёт. */
+   Номер строки — слева; щелчок по нему выделяет строку, протяжка — несколько.
+   Линии под строками включают в виде блокнота («Аа»): без них строки
+   разделяет воздух. Линия идёт и под номером, поэтому номер однозначно
+   привязан к своей строке. CodeMirror сам меряет высоту каждой строки и
+   выравнивает по ней колонку, так что заголовки и списки не сбивают счёт. */
 .sw-lmd {
   --lmd-rule: color-mix(in srgb, var(--sw-border) 55%, transparent);
   --lmd-fs: 14.5px;
   --lmd-row: calc(var(--lmd-fs) * 1.68);
 }
-.sw-lmd.is-large { --lmd-fs: 17px; --lmd-row: calc(var(--lmd-fs) * 1.75); }
-.sw-lmd.has-lines .cm-line { border-bottom: 1px solid var(--lmd-rule); }
+.sw-lmd.is-large { --lmd-row: calc(var(--lmd-fs) * 1.7); }
 .sw-lmd .cm-gutters {
   background: transparent;
   border: 0;
   color: var(--sw-text-mute);
   font-family: var(--sw-font-mono);
   font-size: 11px;
+  cursor: default;
 }
 .sw-lmd .cm-lineNumbers .cm-gutterElement {
   min-width: 34px;
@@ -88,45 +91,22 @@
   line-height: var(--lmd-row);
   text-align: right;
   font-variant-numeric: tabular-nums;
-  border-bottom: 1px solid var(--lmd-rule);
 }
+.sw-lmd .cm-lineNumbers .cm-gutterElement:hover { color: var(--sw-text); }
+.sw-lmd.has-rules .cm-line,
+.sw-lmd.has-rules .cm-gutterElement { border-bottom: 1px solid var(--lmd-rule); }
 .sw-lmd .cm-activeLine,
 .sw-lmd .cm-activeLineGutter { background: transparent; }
-.sw-lmd .cm-focused .cm-activeLine { background: color-mix(in srgb, var(--sw-accent) 6%, transparent); }
-.sw-lmd .cm-focused .cm-activeLineGutter {
-  color: var(--sw-accent);
-  background: color-mix(in srgb, var(--sw-accent) 6%, transparent);
-}
-/* Отступ текста — внутри строки, а не у поля: так линия под строкой
-   продолжает линию под её номером без разрыва. */
-.sw-lmd.has-lines .cm-content { padding-left: 0; padding-right: 0; }
-.sw-lmd.has-lines .cm-line { padding-left: 10px; padding-right: 8px; }
+.sw-lmd .cm-focused .cm-activeLineGutter { color: var(--sw-accent); }
+.sw-lmd.has-numbers .cm-line { padding-left: 4px; padding-right: 4px; }
 /* Номер заголовка — на первом ряду заголовка: отступ сверху и высота ряда
-   те же, что у самого заголовка (см. .cm-md-h1…h3 выше). */
+   те же, что у самого заголовка (см. .cm-md-h1…h3 ниже). */
 .sw-lmd .cm-gutterElement.is-h1 { padding-top: calc(var(--lmd-fs) * 1.55 * 0.45); line-height: calc(var(--lmd-fs) * 1.55 * 1.3); }
 .sw-lmd .cm-gutterElement.is-h2 { padding-top: calc(var(--lmd-fs) * 1.3 * 0.4); line-height: calc(var(--lmd-fs) * 1.3 * 1.3); }
 .sw-lmd .cm-gutterElement.is-h3 { padding-top: calc(var(--lmd-fs) * 1.12 * 0.3); line-height: calc(var(--lmd-fs) * 1.12 * 1.3); }
 .sw-lmd .cm-gutterElement.is-h4,
 .sw-lmd .cm-gutterElement.is-h5,
 .sw-lmd .cm-gutterElement.is-h6 { line-height: calc(var(--lmd-fs) * 1.3); }
-
-/* Большой блокнот (на весь экран): рамка — по краям рабочей области, во всю
-   её высоту, а не вокруг набранного текста. Щелчок в любом месте рамки
-   ставит курсор: редактор растянут на неё целиком. */
-.sw-lmd.is-large .sw-lmd-host {
-  border-radius: 12px;
-  border: 1px solid var(--sw-border);
-  background: color-mix(in srgb, var(--sw-bg) 55%, transparent);
-  transition: border-color 0.16s var(--sw-ease), box-shadow 0.16s var(--sw-ease);
-}
-.sw-lmd.is-large .sw-lmd-host:focus-within {
-  border-color: color-mix(in srgb, var(--sw-accent) 60%, var(--sw-border));
-  box-shadow: var(--sw-ring);
-}
-.sw-lmd.is-large .cm-editor { min-height: 100%; }
-.sw-lmd.is-large .cm-content { padding-top: 14px; padding-bottom: 24px; }
-.sw-lmd.is-large:not(.has-lines) .cm-content { padding-left: 18px; padding-right: 18px; }
-.sw-lmd.is-large .cm-lineNumbers .cm-gutterElement { font-size: 12px; }
 
 /* Заголовки — шрифтом заголовков, с воздухом сверху: так текст делится на
    части с одного взгляда. */
@@ -143,9 +123,19 @@
 .sw-lmd .cm-md-h3 { font-size: 1.12em; padding-top: 0.3em; }
 .sw-lmd .cm-md-h4, .sw-lmd .cm-md-h5, .sw-lmd .cm-md-h6 { font-size: 1em; color: var(--sw-text-dim); }
 
+/* Решётки заголовка в строке с курсором: мелко, чтобы не спорили с текстом. */
+.sw-lmd .cm-md-hash {
+  color: var(--sw-text-mute);
+  font-family: var(--sw-font-mono);
+  font-size: 0.72em;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+
 .sw-lmd .cm-md-strong { font-weight: 700; }
 .sw-lmd .cm-md-em { font-style: italic; }
 .sw-lmd .cm-md-strike { text-decoration: line-through; text-decoration-color: var(--sw-text-mute); color: var(--sw-text-dim); }
+.sw-lmd .cm-md-highlight { background: color-mix(in srgb, #f5c542 34%, transparent); border-radius: 3px; padding: 0.05em 0; }
 .sw-lmd .cm-md-code {
   font-family: var(--sw-font-mono);
   font-size: 0.86em;
@@ -156,6 +146,7 @@
 /* Значки разметки в строке с курсором: видны, но тише текста. */
 .sw-lmd .cm-md-mark { color: var(--sw-text-mute); font-weight: 400; font-style: normal; text-decoration: none; }
 .sw-lmd .cm-md-link { color: var(--sw-accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.sw-lmd .cm-md-link.is-link { cursor: pointer; }
 .sw-lmd .cm-md-link .cm-md-mark { text-decoration: none; }
 
 /* Цитата — полоса акцента слева, текст тише. */
@@ -165,22 +156,40 @@
   color: var(--sw-text-dim);
 }
 
-/* Списки: точка акцентом, номера — цифрами того же цвета. */
-.sw-lmd .cm-md-bullet {
-  display: inline-block;
-  width: 1.1em;
-  color: var(--sw-accent);
-  font-weight: 800;
-  text-align: center;
+/* Списки. Отметка — и точка, и сырое «- », и номер — занимает одну и ту же
+   ширину, поэтому текст пункта не сдвигается, когда в него ставят курсор, а
+   перенесённый ряд встаёт ровно под первым. */
+.sw-lmd .cm-line.cm-md-li {
+  --mark: 1.55em;
+  padding-left: calc(var(--li, 0) * 1.5em + var(--mark) + 4px);
+  text-indent: calc(var(--mark) * -1);
 }
-.sw-lmd .cm-md-olmark { color: var(--sw-accent); font-weight: 650; font-variant-numeric: tabular-nums; }
+.sw-lmd .cm-md-li > * { text-indent: 0; }
+.sw-lmd .cm-md-bullet, .sw-lmd .cm-md-limark, .sw-lmd .cm-md-checkslot {
+  display: inline-block;
+  min-width: 1.55em;
+  text-indent: 0;
+  white-space: pre;
+}
+.sw-lmd .cm-md-bullet::before {
+  content: "";
+  display: inline-block;
+  width: 0.36em;
+  height: 0.36em;
+  margin-left: 0.5em;
+  vertical-align: 0.18em;
+  border-radius: 50%;
+  background: var(--sw-accent);
+}
+.sw-lmd .cm-md-limark { color: var(--sw-text-mute); padding-left: 0.35em; box-sizing: border-box; }
+.sw-lmd .cm-md-limark.is-ordered { color: var(--sw-accent); font-weight: 650; font-variant-numeric: tabular-nums; padding-left: 0.1em; }
+.sw-lmd .cm-line.is-done { color: var(--sw-text-mute); text-decoration: line-through; text-decoration-color: var(--sw-text-mute); }
 .sw-lmd .cm-md-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  display: inline-block;
   width: 1.05em;
   height: 1.05em;
-  margin: 0 0.35em 0 0.05em;
+  margin-left: 0.1em;
   vertical-align: -0.16em;
   border-radius: 5px;
   border: 1.5px solid var(--sw-border-strong);
@@ -192,13 +201,18 @@
   background: var(--sw-accent);
 }
 .sw-lmd .cm-md-check.is-on::after {
+  /* Вне потока: иначе отмеченный квадрат выравнивался по низу галочки и стоял
+     ниже пустого. */
   content: "";
-  width: 0.32em;
-  height: 0.58em;
-  margin-top: -0.12em;
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  box-sizing: content-box;
+  width: 0.24em;
+  height: 0.5em;
   border: solid var(--sw-accent-fg);
   border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 .sw-is-mobile .sw-lmd .cm-md-check { width: 1.2em; height: 1.2em; }
 
@@ -211,7 +225,62 @@
   padding: 0 10px !important;
 }
 .sw-lmd .cm-md-fence { color: var(--sw-text-mute); font-size: 0.78em; }
-.sw-lmd .cm-md-table { font-family: var(--sw-font-mono); font-size: 0.84em; }
+.sw-lmd .cm-md-codeblock.is-first { border-radius: 9px 9px 0 0; padding-top: 6px !important; }
+.sw-lmd .cm-md-codeblock.is-last { border-radius: 0 0 9px 9px; padding-bottom: 6px !important; }
+
+/* Таблица: сетка, в ячейках которой сразу пишут. */
+.sw-lmd .cm-md-grid { position: relative; padding: 6px 4px 10px; cursor: default; }
+.sw-lmd .cm-md-grid table { border-collapse: separate; border-spacing: 0; max-width: 100%; }
+.sw-lmd .cm-md-grid th, .sw-lmd .cm-md-grid td {
+  min-width: 6.5em;
+  padding: 6px 11px;
+  border: solid var(--sw-border);
+  border-width: 0 1px 1px 0;
+  text-align: left;
+  vertical-align: top;
+  font-size: 0.94em;
+  line-height: 1.5;
+  font-weight: 400;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  outline: none;
+}
+.sw-lmd .cm-md-grid th { font-weight: 650; border-top-width: 1px; background: color-mix(in srgb, var(--sw-surface-2) 70%, transparent); }
+.sw-lmd .cm-md-grid tr > :first-child { border-left-width: 1px; }
+.sw-lmd .cm-md-grid tr:first-child > :first-child { border-top-left-radius: 9px; }
+.sw-lmd .cm-md-grid tr:first-child > :last-child { border-top-right-radius: 9px; }
+.sw-lmd .cm-md-grid tr:last-child > :first-child { border-bottom-left-radius: 9px; }
+.sw-lmd .cm-md-grid tr:last-child > :last-child { border-bottom-right-radius: 9px; }
+.sw-lmd .cm-md-grid td:hover { background: color-mix(in srgb, var(--sw-hover) 60%, transparent); }
+.sw-lmd .cm-md-grid :is(th, td):focus {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sw-accent) 75%, transparent);
+  background: color-mix(in srgb, var(--sw-accent) 7%, transparent);
+}
+.sw-lmd .cm-md-gridbar {
+  position: absolute;
+  left: 4px;
+  bottom: calc(100% - 4px);
+  z-index: 3;
+  display: none;
+  gap: 1px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--sw-border);
+  background: var(--sw-surface);
+  box-shadow: var(--sw-elev-2);
+}
+.sw-lmd .cm-md-grid:focus-within .cm-md-gridbar { display: flex; }
+.sw-lmd .cm-md-gridbar button {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-family: var(--sw-font);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--sw-text-dim);
+}
+.sw-lmd .cm-md-gridbar button:hover { background: var(--sw-hover); color: var(--sw-text); }
+.sw-lmd .cm-md-gridbar button:last-child:hover { color: #f87171; }
 .sw-lmd .cm-md-hr {
   display: inline-block;
   width: 100%;
@@ -258,6 +327,127 @@
   background: color-mix(in srgb, var(--sw-accent) 18%, transparent);
   color: var(--sw-text);
 }
+.cm-tooltip.cm-tooltip-autocomplete > ul > li { display: flex; align-items: center; gap: 9px; min-width: 15rem; }
+.cm-md-optdot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
+.cm-md-optglyph {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--sw-surface-2);
+  color: var(--sw-text-dim);
+  font-family: var(--sw-font-mono);
+  font-size: 11px;
+}
+.cm-tooltip-autocomplete .cm-completionMatchedText { text-decoration: none; }
+.cm-tooltip-autocomplete .cm-completionLabel { overflow: hidden; text-overflow: ellipsis; }
+.cm-tooltip-autocomplete .cm-completionDetail { margin-left: auto; padding-left: 14px; font-style: normal; font-size: 11px; color: var(--sw-text-mute); }
+
+/* ---------------- кнопки над выделенным ---------------- */
+
+.cm-tooltip.cm-md-bubble {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 4px;
+  border: 1px solid var(--sw-border);
+  border-radius: 11px;
+  background: var(--sw-surface);
+  box-shadow: var(--sw-elev-3);
+  animation: swBubbleIn 0.13s var(--sw-ease) both;
+}
+@keyframes swBubbleIn { from { opacity: 0; } to { opacity: 1; } }
+.cm-md-bubble button {
+  min-width: 29px;
+  height: 28px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  font-family: var(--sw-font-mono);
+  font-size: 11px;
+  color: var(--sw-text-dim);
+}
+.cm-md-bubble button:hover { background: var(--sw-hover); color: var(--sw-text); }
+.cm-md-bubble button.is-on { color: var(--sw-accent); background: color-mix(in srgb, var(--sw-accent) 14%, transparent); }
+.cm-md-bubble-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--sw-border); }
+
+/* ---------------- карточка узла при наведении на [[ссылку]] ---------------- */
+
+.cm-tooltip.cm-md-card, .cm-tooltip-hover:has(.cm-md-card) { border: 0; background: transparent; }
+.cm-tooltip .cm-md-card {
+  width: 320px;
+  max-height: 260px;
+  overflow: hidden;
+  padding: 12px 14px;
+  border: 1px solid var(--sw-border);
+  border-radius: 12px;
+  background: var(--sw-surface);
+  color: var(--sw-text);
+  box-shadow: var(--sw-elev-3);
+  font-family: var(--sw-font);
+  font-size: 13px;
+}
+.cm-md-card-head { display: flex; align-items: center; gap: 8px; }
+.cm-md-card-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-md-card-icon { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 6px; }
+.cm-md-card-type { margin-left: auto; flex: none; font-size: 11px; color: var(--sw-text-mute); }
+.cm-md-card-text { margin-top: 8px; line-height: 1.55; color: var(--sw-text-dim); }
+.cm-md-card-hint { margin: 0; color: var(--sw-text-dim); line-height: 1.5; }
+.cm-md-card-head + .cm-md-card-hint { margin-top: 8px; }
+
+/* ---------------- поиск по тексту (Ctrl+F) ---------------- */
+
+.sw-lmd-panels .cm-panels { background: transparent; border: 0; color: var(--sw-text); }
+.sw-lmd-panels .cm-panel.cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 34px 8px 8px;
+  border: 1px solid var(--sw-border);
+  border-radius: 11px;
+  background: var(--sw-surface);
+  box-shadow: var(--sw-elev-2);
+  font-family: var(--sw-font);
+}
+.sw-lmd-panels .cm-panel.cm-search br { flex-basis: 100%; content: ""; }
+.sw-lmd-panels .cm-panel.cm-search .cm-textfield {
+  flex: 1 1 9rem;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid var(--sw-border);
+  border-radius: 7px;
+  background: var(--sw-bg);
+  color: var(--sw-text);
+  font-size: 13px;
+}
+.sw-lmd-panels .cm-panel.cm-search .cm-button {
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--sw-surface-2);
+  color: var(--sw-text);
+  font-size: 12px;
+}
+.sw-lmd-panels .cm-panel.cm-search .cm-button:hover { background: var(--sw-surface-3); }
+.sw-lmd-panels .cm-panel.cm-search label { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; color: var(--sw-text-dim); }
+/* «Все», «регулярное выражение» и «слово целиком» прозе ни к чему. */
+.sw-lmd-panels .cm-panel.cm-search [name="select"],
+.sw-lmd-panels .cm-panel.cm-search label:has([name="re"]),
+.sw-lmd-panels .cm-panel.cm-search label:has([name="word"]) { display: none; }
+.sw-lmd-panels .cm-panel.cm-search .cm-dialog-close,
+.sw-lmd-panels .cm-panel.cm-search [name="close"] { position: absolute; top: 9px; right: 10px; width: 24px; height: 24px; font-size: 18px; color: var(--sw-text-dim); }
+.sw-lmd .cm-searchMatch { background: color-mix(in srgb, #f5c542 34%, transparent); border-radius: 2px; }
+.sw-lmd .cm-searchMatch-selected { background: color-mix(in srgb, #f59e42 62%, transparent); }
+
 .sw-is-mobile .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 11px 12px !important; font-size: 15.5px; }
 
 /* ---------------- телефон: кнопки над клавиатурой ---------------- */
@@ -325,7 +515,7 @@
 }
 .sw-desc-box:focus-within { border-color: color-mix(in srgb, var(--sw-accent) 60%, var(--sw-border)); box-shadow: var(--sw-ring); }
 .sw-is-mobile .sw-desc-box { padding: 12px 16px 8px; border-radius: 16px; }
-.sw-desc-box .sw-lmd-host { min-height: 7rem; }
+.sw-desc-box .sw-lmd-scroll { min-height: 7rem; }
 /* Подсказки CodeMirror живут в body — выше шторок и панели над клавиатурой. */
 body > .cm-tooltip, .cm-tooltip { z-index: 120 !important; }
 .sw-is-mobile .sw-lmd .cm-editor.cm-focused .cm-content { padding-bottom: 72px; }

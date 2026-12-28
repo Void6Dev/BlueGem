@@ -8,7 +8,7 @@ import { useCallback, useRef } from "react";
 import {
   Plus, Shapes, Crosshair, Unlink, Scissors, LayoutGrid, MoveHorizontal, Copy, Target, Layers,
   Trash2, Pencil, Eye, Maximize2, Minimize2, BookmarkPlus, Wand2, Map as MapIcon,
-  SquareDashedMousePointer, ClipboardPaste, Undo2, ArrowLeftRight, Spline, Waypoints, Anchor, Minus,
+  BookOpen, SquareDashedMousePointer, ClipboardPaste, Undo2, ArrowLeftRight, Spline, Waypoints, Anchor, Minus,
 } from "lucide-react";
 import { DEFAULT_EDGE_COLOR, EDGE_SHAPES } from "@/lib/settings";
 import { LAYOUTS } from "@/lib/layout";
@@ -19,7 +19,7 @@ export function useCanvasMenus(ctx) {
     addCanvas, addConnectedNode, addEdgePoint, addNode, canvases, chainConnect, changeNodeType,
     changeSettings, clipboardRef, closeAll, copyNodes, createNodeType, deleteNode,
     deleteSelectedEdge, duplicateNode, expandedId, focusNode, mainCanvasId, mobile,
-    moveNodesToCanvas, nodeTitles, openNodeById, pasteNodes, peekNode, quickSetRelType,
+    moveNodesToCanvas, nodeTitles, openNodeById, openNotebook, pasteNodes, peekNode, quickSetRelType,
     relTypes, resizeNode, rf, rfEdges, runLayout, saveAsTemplate, selectAllVisible,
     setEdgeShape, setExpandedId, setLinkSource, setMenu, setNodeCardMode, setSelectedEdge,
     settings, straightenEdge, swapEdgeDirection, templateItems, tr, undo, undoRef, unlinkAll,
@@ -106,6 +106,7 @@ export function useCanvasMenus(ctx) {
       headerColor: node.data.nodeType?.color,
       items: forPhone([
         { id: "open", label: tr(mobile ? "mobile.open" : "ctx.openInEditor"), icon: Pencil, onSelect: () => openNodeById(node.id) },
+        { id: "notebook", label: tr("notebook.open"), icon: BookOpen, hint: "Ctrl Shift E", onSelect: () => openNotebook(node.id) },
         { id: "peek", label: tr("ctx.preview"), icon: Eye, onSelect: () => peekNode(node.id) },
         {
           id: "expand",
@@ -166,7 +167,7 @@ export function useCanvasMenus(ctx) {
       ], ["open", "node-type", "link-new", "dup", "save-tpl", "move-canvas", "del"]),
     });
   }, [rfEdges, nodeTitles, typeItems, canvasItems, cardModeItems, canvases.length, settings, changeNodeType,
-      openNodeById, addConnectedNode, deleteSelectedEdge, unlinkAll, duplicateNode, focusNode, deleteNode,
+      openNodeById, openNotebook, addConnectedNode, deleteSelectedEdge, unlinkAll, duplicateNode, focusNode, deleteNode,
       resizeNode, peekNode, forPhone, saveAsTemplate]);
 
   // Список в панели знает про узел только его id — сам узел спрашиваем здесь.

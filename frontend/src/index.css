@@ -795,6 +795,16 @@ kbd {
 .react-flow__renderer, .react-flow__pane { background: transparent; }
 
 /* React Flow overrides */
+/* Рамка выделения и то, что от неё остаётся. Плёнка поверх выбранных узлов
+   мышь не ловит: по карточке под ней можно щёлкнуть, открыть её и потянуть —
+   вместе с ней поедет всё выделение. */
+.react-flow__selection {
+  border: 1px solid color-mix(in srgb, var(--sw-accent) 75%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sw-accent) 9%, transparent);
+}
+.react-flow__nodesselection-rect { pointer-events: none; border: 0; background: none; }
+.react-flow__pane.selection { cursor: default; }
 .react-flow__attribution { display: none; }
 .react-flow__controls-button svg { fill: currentColor; }
 /* Точки связи. Никаких transform в ховере: React Flow центрирует их через

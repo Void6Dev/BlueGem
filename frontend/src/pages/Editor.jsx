@@ -5,7 +5,7 @@ import {
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ReactFlow, ReactFlowProvider, MiniMap, useReactFlow,
-  useNodesState, useEdgesState, addEdge, ConnectionMode,
+  useNodesState, useEdgesState, addEdge, ConnectionMode, SelectionMode,
   useUpdateNodeInternals,
 } from "@xyflow/react";
 import { toast } from "sonner";
@@ -29,6 +29,7 @@ import {
 } from "@/lib/exporters";
 import { nodeBody } from "@/lib/search";
 import { backlinksOf } from "@/lib/backlinks";
+import { sourceOffset } from "@/lib/sourceOffset";
 import { makeTemplate, nodeFromTemplate, templatesOf } from "@/lib/nodeTemplates";
 import NodePreview from "@/components/NodePreview";
 import EditorTopBar from "@/components/EditorTopBar";
@@ -71,7 +72,7 @@ function warmPanels() {
   import("@/components/ShortcutsDialog");
   import("@/components/timeline/TimelinePanel");
   // Редактор описания с живым оформлением нужен только на компьютере.
-  if (!isMobileNow()) import("@/components/MarkdownEditor");
+  if (!isMobileNow()) import("@/components/notebook/Notebook");
 }
 
 import {
@@ -80,7 +81,7 @@ import {
   toRfEdge, useNodeContent, useNodeFacts, writeView,
 } from "@/pages/editor/model";
 import {
-  CanvasGrid, FarZoomFlag, MINIMAP_STYLE, PRO_OPTIONS, ZoomPercent, edgeTypes, miniMapColor, nodeTypes,
+  CanvasGrid, FarZoomFlag, MINIMAP_STYLE, MULTI_KEYS, PAN_BUTTONS, PRO_OPTIONS, ZoomPercent, edgeTypes, miniMapColor, nodeTypes,
 } from "@/pages/editor/CanvasParts";
 import { useCanvasMenus } from "@/pages/editor/useCanvasMenus";
 import { useEditorHotkeys } from "@/pages/editor/useEditorHotkeys";
@@ -1034,11 +1035,25 @@ function EditorInner() {
     }
   }, [linkSource, connectNodes, mobile, rf, openNodeById]);
 
-  const onNodeDoubleClick = useCallback((_, node) => {
-    setPreviewId(null);
-    setPanelOpen(true);
-    focusNode(node.id);
-  }, [focusNode]);
+  /** Открыть узел сразу с курсором в тексте: на `pos` или в конце. */
+  const editNode = useCallback((nodeId, pos) => {
+    openNodeById(nodeId);
+    if (!mobile) setFocusField({ field: "description", pos, at: Date.now() });
+  }, [openNodeById, mobile]);
+
+  const openNotebook = useCallback((nodeId) => {
+    openNodeById(nodeId);
+    setFocusField({ field: "notebook", at: Date.now() });
+  }, [openNodeById]);
+
+  const peekData = useCallback((nodeId) => rf.getNode(nodeId)?.data || null, [rf]);
+
+  // Двойной щелчок по карточке — писать в ней: курсор встаёт на то слово
+  // описания, по которому щёлкнули.
+  const onNodeDoubleClick = useCallback((e, node) => {
+    const inText = e.target.closest?.(".sw-node-md");
+    editNode(node.id, inText ? sourceOffset(e, node.data.description) : undefined);
+  }, [editNode]);
 
   const onEdgeClick = useCallback((_, edge) => {
     setSelectedNode(null);
@@ -1988,11 +2003,19 @@ function EditorInner() {
     addCanvas, addConnectedNode, addEdgePoint, addNode, canvases, chainConnect, changeNodeType,
     changeSettings, clipboardRef, closeAll, copyNodes, createNodeType, deleteNode,
     deleteSelectedEdge, duplicateNode, expandedId, focusNode, mainCanvasId, mobile,
-    moveNodesToCanvas, nodeTitles, openNodeById, pasteNodes, peekNode, quickSetRelType,
+    moveNodesToCanvas, nodeTitles, openNodeById, openNotebook, pasteNodes, peekNode, quickSetRelType,
     relTypes, resizeNode, rf, rfEdges, runLayout, saveAsTemplate, selectAllVisible,
     setEdgeShape, setExpandedId, setLinkSource, setMenu, setNodeCardMode, setSelectedEdge,
     settings, straightenEdge, swapEdgeDirection, templateItems, tr, undo, undoRef, unlinkAll,
   });
+
+  // На выделении рамкой React Flow кладёт поверх узлов свою плёнку; она у нас
+  // не ловит мышь (index.css), поэтому меню выделения зовём с самой карточки.
+  const onNodeMenu = useCallback((e, node) => {
+    const picked = rf.getNodes().filter((n) => n.selected);
+    if (picked.length > 1 && picked.some((n) => n.id === node.id)) openSelectionMenu(e, picked);
+    else openNodeMenu(e, node);
+  }, [rf, openSelectionMenu, openNodeMenu]);
 
   /* ---------------- телефон ---------------- */
 
@@ -2089,7 +2112,7 @@ function EditorInner() {
   /* ---------------- keyboard ---------------- */
 
   useEditorHotkeys({
-    addNode, closeAll, copyNodes, duplicateNode, pasteNodes, rf, runLayout, searchRef,
+    addNode, closeAll, copyNodes, duplicateNode, editNode, openNotebook, panelOpen, pasteNodes, rf, runLayout, searchRef,
     selectedNode, setFocusMode, setShowPalette, setShowShortcuts, setSidebar, settings,
     showPalette, showShortcuts, undo,
   });
@@ -2398,7 +2421,7 @@ function EditorInner() {
           // умолчанию) нажатие со сдвигом на пару пикселей считается уже не
           // нажатием — карточка не открывалась, холст не закрывал превью.
           nodeClickDistance={mobile ? 12 : 0}
-          paneClickDistance={mobile ? 12 : 0}
+          paneClickDistance={mobile ? 12 : 3}
           // Loose: тянуть связь можно от любой стороны узла к любой. В строгом
           // режиме точка слева умеет только принимать, и граф раскладывается
           // единственным способом — слева направо.
@@ -2412,6 +2435,17 @@ function EditorInner() {
           onNodeDragStart={onNodeDragStart}
           onNodeDragStop={onNodeDragStop}
           onPaneClick={() => { setLinkSource(null); setPreviewId(null); }}
+          // Мышь: левой по пустому месту — рамка выделения, средней или
+          // правой (и левой с пробелом) — двигать холст. Пальцем холст, как и
+          // раньше, просто тянут.
+          selectionOnDrag={!mobile}
+          panOnDrag={mobile ? true : PAN_BUTTONS}
+          selectionMode={SelectionMode.Partial}
+          // Двойной щелчок по пустому месту создаёт заметку. Со своим
+          // приближением React Flow забирал событие себе, и до нас оно не
+          // доходило.
+          zoomOnDoubleClick={mobile}
+          onSelectionStart={() => { setPreviewId(null); setMenu(null); }}
           // Ни одного setState на кадр движения холста: масштаб в счётчике
           // читает сам счётчик (см. ZoomPercent), а вид запоминается по
           // остановке. Раньше onMove дёргал состояние редактора на каждый
@@ -2428,14 +2462,14 @@ function EditorInner() {
           onNodeClick={onNodeClick}
           onNodeDoubleClick={onNodeDoubleClick}
           onEdgeClick={onEdgeClick}
-          onNodeContextMenu={openNodeMenu}
+          onNodeContextMenu={onNodeMenu}
           onEdgeContextMenu={openEdgeMenu}
           onPaneContextMenu={openPaneMenu}
           onSelectionContextMenu={openSelectionMenu}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           deleteKeyCode={["Backspace", "Delete"]}
-          multiSelectionKeyCode={["Shift"]}
+          multiSelectionKeyCode={MULTI_KEYS}
           snapToGrid={!!settings.snapToGrid}
           snapGrid={[22, 22]}
           // Возвращаемся туда, где холст оставили. fitView только для проекта,
@@ -2585,7 +2619,8 @@ function EditorInner() {
             <NodePreview
               node={data}
               nodes={allNodesForPicker}
-              onOpenEditor={openNodeById}
+              onOpenEditor={editNode}
+              onOpenNotebook={openNotebook}
               onOpenNode={openNodeById}
               onPeek={peekNode}
               onClose={() => setPreviewId(null)}
@@ -2807,6 +2842,8 @@ function EditorInner() {
             onCreateNode={(title) => addNode("note", undefined, { title })}
             canvases={canvases}
             focusField={focusField}
+            peekNode={peekData}
+            onOpenPalette={() => setShowPalette(true)}
             onLiveChange={patchNodeLocal}
             onClose={() => { setPanelOpen(false); setSelectedNode(null); }}
             onSave={saveNode}
