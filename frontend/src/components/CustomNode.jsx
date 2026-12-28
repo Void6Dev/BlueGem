@@ -1,7 +1,10 @@
-import { memo, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Handle, NodeResizeControl, Position, useStore, useUpdateNodeInternals } from "@xyflow/react";
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Handle, NodeResizeControl, Position, useUpdateNodeInternals } from "@xyflow/react";
 import { CalendarRange, FileText, Layers, Link2, Pencil } from "lucide-react";
 import { NodeIcon } from "@/components/NodeIcon";
+import {
+  CardLodContext, LOD_FULL, LOD_HEAD, LOD_ICON, LOD_LIGHT,
+} from "@/components/canvas/cardLod";
 import MiniMarkdown from "@/lib/miniMarkdown";
 import { useT } from "@/lib/i18n";
 import { useImageSrc } from "@/lib/images";
@@ -27,22 +30,6 @@ const DEFAULT_W = 260;
 // объект на каждую перерисовку карточки.
 const RESIZE_STYLE = { background: "transparent", border: "none" };
 
-// Уровни детализации. Ниже 0.55 текст тела уже не читается — показывать его
-// значит платить за разбор markdown ни за что; ниже 0.3 не читается и
-// заголовок, от карточки остаётся цветная плашка с иконкой.
-const LOD_ICON = 0;
-const LOD_HEAD = 1;
-const LOD_FULL = 2;
-// Порог «карты»: ниже него карточка становится плашкой, а редактор вешает на
-// холст .sw-far (см. FarZoomFlag в Editor.jsx) — числа обязаны совпадать.
-export const FAR_ZOOM = 0.3;
-const lodOf = (zoom) => (zoom < FAR_ZOOM ? LOD_ICON : zoom < 0.55 ? LOD_HEAD : LOD_FULL);
-
-// Высота плашки для узла, которого ещё не видели вблизи (проект открыли уже
-// отдалённым): примерно столько карточка и занимает в полном виде.
-const PLATE_H_COMPACT = 120;
-const PLATE_H_DETAILED = 180;
-
 /** Микро-тост прямо у курсора: подтверждение, ради которого не стоит будить
  *  общую систему уведомлений внизу экрана. */
 function microToast(text, x, y) {
@@ -60,6 +47,8 @@ function microToast(text, x, y) {
 let glowFrame = 0;
 let glowAt = null;
 function onGlowMove(e) {
+  // Кнопка нажата — едет холст или карточка, и мерить её место в этот миг дорого.
+  if (e.buttons) return;
   glowAt = { el: e.currentTarget, x: e.clientX, y: e.clientY };
   if (glowFrame) return;
   glowFrame = requestAnimationFrame(() => {
@@ -72,7 +61,7 @@ function onGlowMove(e) {
   });
 }
 
-function CustomNode({ data, selected }) {
+function Card({ data, selected, lod, height }) {
   const t = useT();
   // Ссылка bg-image → адрес; на телефоне байты приходят из хранилища позже.
   const imageSrc = useImageSrc(data.image);
@@ -84,15 +73,6 @@ function CustomNode({ data, selected }) {
   } = data;
   const color = nodeType?.color || "#64748b";
   const filled = fields.filter((f) => f.key);
-
-  // Селектор возвращает номер ступени, а не сам масштаб: иначе карточка
-  // перерисовывалась бы на каждый щелчок колеса — ровно то, от чего LOD должен
-  // спасать на графе в две сотни узлов.
-  // Отложенно: на пороге ступень меняется у всех карточек разом, и пересборка
-  // трёх сотен карточек одним куском — это треть секунды, на которую зум
-  // вставал посреди жеста. Отложенное значение React пересобирает с перерывами
-  // на кадры: холст едет дальше, карточки догоняют его за несколько кадров.
-  const lod = useDeferredValue(useStore((s) => lodOf(s.transform[2])));
 
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState(title || "");
@@ -108,12 +88,11 @@ function CustomNode({ data, selected }) {
   // Без пересчёта и линия, и пунктир новой связи тянутся оттуда, где середина
   // карточки была раньше.
   // Просьба идёт в общую очередь редактора (onMeasure), а не прямо в React
-  // Flow. Разница видна там, где высота меняется у всех карточек разом — то
-  // есть на пересечении порога детализации, посреди зума: своим вызовом каждая
-  // карточка заводила отдельное обновление хранилища, а на каждом таком
-  // обновлении весь граф пересчитывает концы связей и ступени детализации.
-  // Одна пачка на кадр вместо сотни обходов. Запасной путь оставлен на случай,
-  // если карточку показали вне редактора.
+  // Flow: своим вызовом каждая карточка заводила бы отдельное обновление
+  // хранилища, а на каждом таком обновлении весь граф пересчитывает концы
+  // связей. Одна пачка на кадр вместо сотни обходов. Запасной путь оставлен на
+  // случай, если карточку показали вне редактора.
+  // Ступени детализации здесь нет: высоту она не меняет (см. cardStyle ниже).
   const updateNodeInternals = useUpdateNodeInternals();
   const measure = onMeasure || updateNodeInternals;
   const measuredRef = useRef(false);
@@ -123,7 +102,7 @@ function CustomNode({ data, selected }) {
     // это две сотни лишних обходов на каждом открытии проекта.
     if (!measuredRef.current) { measuredRef.current = true; return; }
     measure(id);
-  }, [id, measure, expanded, cardMode, width, lod, image, description, date,
+  }, [id, measure, expanded, cardMode, width, image, description, date,
       fields.length, tags.length, neighbours.length, degree, crossLinks]);
 
   // Своего наблюдателя за размером здесь больше нет. React Flow вешает один
@@ -153,18 +132,12 @@ function CustomNode({ data, selected }) {
     else setNameDraft(title || "");
   };
 
-  // Высота карточки в полном виде — её занимает плашка на дальнем зуме.
-  // Раньше отдалённая карточка схлопывалась до полосы шапки в 30 единиц, и
-  // граф превращался в сетку тонких штрихов, перечёркнутых связями: где что
-  // лежит, было не узнать, хотя вблизи раскладка та же самая. Плашка в размер
-  // карточки держит ту же картину, только крупнее — карта, а не шум.
-  // Читаем после отрисовки, а не наблюдателем: высота нужна лишь в момент
-  // перехода на дальний зум, и прежнего замера для этого хватает.
-  const wrapRef = useRef(null);
-  const fullH = useRef(0);
-  useLayoutEffect(() => {
-    if (lod === LOD_FULL && wrapRef.current) fullH.current = wrapRef.current.offsetHeight;
-  });
+  // Высоту карточка держит на всех масштабах, даже когда содержимого в ней уже
+  // нет. Раньше отдалённая схлопывалась до шапки, и на каждом пороге разом
+  // менялись размеры всех карточек, а за ними — концы всех связей: лишний
+  // пересчёт всего графа посреди зума, да и раскладка на глазах «прыгала».
+  // height — последний замер самого React Flow, свой нам не нужен.
+  const cardStyle = lod === LOD_FULL || !height ? undefined : { minHeight: height };
 
   const titleText = title || t("common.untitled");
   // Развёрнутая карточка показывает всё независимо от режима: её разворачивают
@@ -197,7 +170,6 @@ function CustomNode({ data, selected }) {
     // И без transform: React Flow снимает координаты точек связи с этого узла
     // один раз, и любой масштаб на нём смещает линии (см. .sw-node-in в index.css).
     <div
-      ref={wrapRef}
       data-testid={`canvas-node-${data.id}`}
       className={wrapClasses}
       style={{ width: width || DEFAULT_W, "--node-color": color }}
@@ -235,6 +207,7 @@ function CustomNode({ data, selected }) {
       <div
         className={`sw-node-card sw-node-card-in ${detailed ? "is-detailed" : ""} ${far ? "is-far" : ""} ${selected || linking ? "is-selected" : ""}`}
         data-lod={lod}
+        style={cardStyle}
         // Блик под курсором. Пишем координаты прямо в стиль элемента, минуя
         // состояние: перерисовывать React-дерево на каждое движение мыши ради
         // подсветки — это сотня лишних рендеров в секунду на графе из карточек.
@@ -255,7 +228,7 @@ function CustomNode({ data, selected }) {
           <div
             className="sw-node-plate"
             data-testid={`node-plate-${id}`}
-            style={{ minHeight: fullH.current || (detailed ? PLATE_H_DETAILED : PLATE_H_COMPACT) }}
+            style={height ? { minHeight: height - 4 } : undefined}
           >
             <span className="sw-node-badge-icon is-plate">
               <NodeIcon name={nodeType?.icon} className="text-white" />
@@ -513,11 +486,49 @@ function CustomNode({ data, selected }) {
               )}
             </div>
         )}
+        {/* Средний зум: текста уже не прочесть, но место его держим строчками —
+            пустая карточка читалась бы как незаполненная. */}
+        {lod === LOD_HEAD && <span className="sw-node-skeleton" aria-hidden="true" />}
       </div>
       <Handle id="r" type="target" position={Position.Right} />
       <Handle id="r" type="source" position={Position.Right} />
     </div>
   );
+}
+
+const CardView = memo(Card);
+
+/**
+ * Карточка на холсте: решает, какой ей сейчас быть (см. canvas/cardLod.js).
+ *
+ * Отдельным компонентом, потому что React Flow на каждый сдвиг карточки
+ * передаёт ей новые координаты, а с ними — повод собрать себя заново. Наружу
+ * отсюда уходит только то, от чего зависит вид.
+ */
+function CustomNode({ id, data, selected, height }) {
+  const levels = useContext(CardLodContext);
+  const [lod, setLod] = useState(() => levels.initial(id));
+  const pinned = !!data.expanded;
+  const first = useRef({ lod, pinned });
+  useLayoutEffect(
+    () => levels.mount(id, first.current.lod, (next) => { first.current.lod = next; setLod(next); }, first.current.pinned),
+    [levels, id]
+  );
+  useLayoutEffect(() => { first.current.pinned = pinned; levels.pin(id, pinned); }, [levels, id, pinned]);
+
+  if (lod === LOD_LIGHT) {
+    // Рисует карточку холст (canvas/engine.js), здесь только место под мышь.
+    // Прямоугольник вынут из потока: у обёртки React Flow тогда нулевой размер,
+    // и он не берётся замерять тысячу пустых карточек и искать на них точки связи.
+    return (
+      <div
+        data-testid={`canvas-node-${id}`}
+        className={`sw-node-light ${data.linkable ? "sw-node-linkable" : ""}`}
+        style={{ width: data.width || DEFAULT_W, height }}
+      />
+    );
+  }
+  return <CardView data={data} selected={selected} lod={lod} height={height} />;
 }
 
 export default memo(CustomNode);

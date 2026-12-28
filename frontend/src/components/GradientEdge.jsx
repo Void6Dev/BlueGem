@@ -1,9 +1,7 @@
 import { isMobileNow } from "@/lib/platform";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  BaseEdge, EdgeLabelRenderer, Position, useReactFlow, useStore,
-  getSmoothStepPath, getBezierPath, getStraightPath,
-} from "@xyflow/react";
+import { BaseEdge, EdgeLabelRenderer, useReactFlow, useStore } from "@xyflow/react";
+import { buildPath, distToSegment, midpoint, sideAnchor } from "@/lib/edgeGeometry";
 
 // Линия узел→узел.
 //
@@ -45,60 +43,6 @@ const PERF_LIMIT = 400;
 // на нём линий. Полторы сотни связей — это уже клубок, в котором перелив не
 // читается: там связь называет себя цветом истока, и этого хватает.
 const EDGE_LIMIT = 150;
-
-/** Свести путь к точкам: сегменты между изломами считаются по очереди. */
-function buildPath({ points, sx, sy, tx, ty, sourcePosition, targetPosition, shape }) {
-  if (!points.length) return segment(sx, sy, tx, ty, sourcePosition, targetPosition, shape);
-
-  // Через изломы ведём прямыми: кривая между заданными руками точками виляет
-  // мимо них и выглядит как ошибка, а не как намерение.
-  const all = [{ x: sx, y: sy }, ...points, { x: tx, y: ty }];
-  return all.map((p, i) => (i ? `L ${p.x},${p.y}` : `M ${p.x},${p.y}`)).join(" ");
-}
-
-function segment(sx, sy, tx, ty, sourcePosition, targetPosition, shape) {
-  const args = {
-    sourceX: sx, sourceY: sy, targetX: tx, targetY: ty, sourcePosition, targetPosition,
-  };
-  if (shape === "straight") return getStraightPath(args)[0];
-  // Названия форм пришли из настроек и повторяют штатные типы React Flow:
-  // default — это безье. Без этой ветки две кнопки из четырёх рисовали одно и
-  // то же, и выбор формы выглядел сломанным.
-  if (shape === "default" || shape === "bezier") return getBezierPath(args)[0];
-  return getSmoothStepPath({ ...args, borderRadius: shape === "step" ? 0 : 12 })[0];
-}
-
-/** Середина пути — под ней рисуем подпись. */
-function midpoint(points, sx, sy, tx, ty) {
-  if (!points.length) return { x: (sx + tx) / 2, y: (sy + ty) / 2 };
-  const i = Math.floor((points.length - 1) / 2);
-  if (points.length % 2) return points[i];
-  return { x: (points[i].x + points[i + 1].x) / 2, y: (points[i].y + points[i + 1].y) / 2 };
-}
-
-/**
- * Куда цеплять конец связи, у которой есть опоры: сторону узла выбираем по
- * направлению на ближайшую опору. Пока конец держался за ту точку, за которую
- * связь когда-то провели, линия к опоре по другую сторону ныряла под карточку —
- * видимая часть обрывалась у её края, и связь выглядела недотянутой.
- */
-function sideAnchor(rect, toward) {
-  if (!rect) return null;
-  const left = toward.x < rect.x + rect.w / 2;
-  return {
-    x: left ? rect.x : rect.x + rect.w,
-    y: rect.y + rect.h / 2,
-    pos: left ? Position.Left : Position.Right,
-  };
-}
-
-/** Расстояние от точки до отрезка — им выбираем, в какой участок вставить опору. */
-function distToSegment(p, a, b) {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const len = dx * dx + dy * dy;
-  const t = len ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len)) : 0;
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-}
 
 /**
  * Ближайшая к курсору точка самой линии. Считаем по нарисованному пути, а не по
@@ -180,7 +124,7 @@ function GradientEdge(props) {
   const [fromColor, toColor, big, srcBox, tgtBox] = snapshot.split("|");
   // На телефоне линия всегда однотонная: градиент в каждой связи — это
   // отдельная заливка на каждый кадр движения холста.
-  const plain = !!big || isMobileNow();
+  const plain = !!big || data.flat || isMobileNow();
   const [srcRect, tgtRect] = useMemo(() => [srcBox, tgtBox].map((s) => {
     if (!s) return null;
     const [x, y, w, h] = s.split(",").map(Number);
@@ -462,6 +406,12 @@ function GradientEdge(props) {
         onPointerLeave={onLineLeave}
       />
 
+      {/* Слой подписей подключаем, только когда на нём есть что показать. Сам по
+          себе он не бесплатен: EdgeLabelRenderer ищет свой контейнер через
+          querySelector в подписке на хранилище, то есть на каждый кадр движения
+          и на каждую связь проекта. На полутора тысячах линий без единой подписи
+          это была самая дорогая функция холста. */}
+      {(label || (active && points.length > 0) || (hover && hover.idx < 0 && dragging < 0)) && (
       <EdgeLabelRenderer>
         {label && (
           <div
@@ -497,6 +447,7 @@ function GradientEdge(props) {
           />
         )}
       </EdgeLabelRenderer>
+      )}
     </>
   );
 }

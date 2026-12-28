@@ -76,16 +76,38 @@ function warmPanels() {
 }
 
 import {
-  ANIM_LIMIT, CULL_LIMIT, EMPTY_LIST, EMPTY_OBJECT, NODE_H, NODE_W, PERF_LIMIT, SIDEBAR_KEY,
+  ANIM_LIMIT, CULL_LIMIT, EDGE_LIMIT, EMPTY_LIST, EMPTY_OBJECT, NODE_H, NODE_W, PERF_LIMIT, SIDEBAR_KEY,
   copyTitle, readSidebarPrefs, readView, remapDateRefs, sameDateLines, sameNeighbours, samePoints,
   toRfEdge, useNodeContent, useNodeFacts, writeView,
 } from "@/pages/editor/model";
 import {
-  CanvasGrid, FarZoomFlag, MINIMAP_STYLE, MULTI_KEYS, PAN_BUTTONS, PRO_OPTIONS, ZoomPercent, edgeTypes, miniMapColor, nodeTypes,
+  CanvasGrid, FarZoomFlag, MINIMAP_MASK, MINIMAP_STYLE, MULTI_KEYS, PAN_BUTTONS, PRO_OPTIONS, ZoomPercent, edgeTypes, miniMapColor, nodeTypes,
 } from "@/pages/editor/CanvasParts";
+import { CardLodContext, createCardLod } from "@/components/canvas/cardLod";
+import CanvasLayer from "@/components/canvas/CanvasLayer";
+import MiniCanvas from "@/components/canvas/MiniCanvas";
+import { placeStyle } from "@/components/canvas/engine";
+import { estimateCardHeight } from "@/lib/cardSize";
+import { handlesFor } from "@/lib/edgeGeometry";
 import { useCanvasMenus } from "@/pages/editor/useCanvasMenus";
 import { useEditorHotkeys } from "@/pages/editor/useEditorHotkeys";
 import { exportCommands, exportMenuItems } from "@/pages/editor/exportItems";
+
+/**
+ * Дождаться, пока большой граф соберётся в DOM целиком, — для снимка холста.
+ * Ждём по факту: сколько карточек видимо, столько и должно стоять настоящих.
+ */
+async function wholeGraphInDom(host, rf) {
+  const need = rf.getNodes().filter((n) => !n.hidden).length;
+  const frame = () => new Promise((done) => { requestAnimationFrame(done); });
+  const until = Date.now() + 60000;
+  while (Date.now() < until) {
+    await frame();
+    if (host.querySelectorAll(".react-flow__node .sw-node-card").length >= need) break;
+  }
+  // Ещё несколько кадров — на замер карточек и концы связей.
+  for (let i = 0; i < 6; i += 1) await frame();
+}
 
 function EditorInner() {
   // tr, а не t: имя `t` в этом файле занято типами узлов и тегами.
@@ -99,6 +121,15 @@ function EditorInner() {
   const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState([]);
   const [selectedNode, setSelectedNode] = useState(null);
   const [selectedEdge, setSelectedEdge] = useState(null);
+  // Ступени детализации карточек и холст, на котором рисуется большой граф
+  // (components/canvas). exporting — снимок в картинку: на это время граф
+  // собирается настоящими карточками и связями целиком.
+  const [cardLod] = useState(createCardLod);
+  const engineRef = useRef(null);
+  const [exporting, setExporting] = useState(false);
+  // Связи редактора «сейчас»: на большом графе React Flow знает только живые.
+  const edgesRef = useRef(rfEdges);
+  edgesRef.current = rfEdges;
   // Узел, развёрнутый прямо на холсте (одиночный клик), и признак того, что
   // открыта правая панель (двойной клик). Раздельно: выделение узла само по
   // себе панель больше не открывает.
@@ -608,7 +639,7 @@ function EditorInner() {
       nodes: chosen.map((n) => n.data),
       // Связи копируются только внутренние: висящий конец на той стороне
       // вставлять некуда, а тянуть за собой полграфа человек не просил.
-      edges: rf.getEdges().filter((e) => ids.has(e.source) && ids.has(e.target)),
+      edges: edgesRef.current.filter((e) => ids.has(e.source) && ids.has(e.target)),
     };
     toast.success(tr("editor.toasts.copied", { count: chosen.length }));
     // eslint-disable-next-line
@@ -874,9 +905,21 @@ function EditorInner() {
 
   // One handler for both: React Flow reports a node deletion together with the
   // edges it took down, so undo can restore the whole thing as a unit.
-  const onDelete = useCallback(({ nodes = [], edges = [] }) => {
-    if (!nodes.length && !edges.length) return;
+  const onDelete = useCallback(({ nodes = [], edges: known = [] }) => {
+    if (!nodes.length && !known.length) return;
     const ids = new Set(nodes.map((n) => n.id));
+    // На большом графе React Flow знает не обо всех связях (см. components/canvas)
+    // и о снесённых вместе с узлом может не сказать. Добираем их сами: иначе
+    // отмена вернула бы узел без связей, а линии остались бы висеть в списке.
+    const said = new Set(known.map((e) => e.id));
+    const more = nodes.length
+      ? edgesRef.current.filter((e) => !said.has(e.id) && (ids.has(e.source) || ids.has(e.target)))
+      : EMPTY_LIST;
+    const edges = more.length ? known.concat(more) : known;
+    if (more.length) {
+      const gone = new Set(more.map((e) => e.id));
+      setRfEdges((eds) => eds.filter((e) => !gone.has(e.id)));
+    }
     pushUndo({ kind: "restore", nodes: nodes.map((n) => n.data), edges });
     // Одно сообщение на всю неудавшуюся пачку: если сервер лёг, десять
     // одинаковых тостов подряд пользы не добавят.
@@ -894,7 +937,7 @@ function EditorInner() {
     toast.success(tr("editor.toasts.deleted", { what }), {
       action: { label: tr("common.restore"), onClick: undo },
     });
-  }, [pushUndo, undo]);
+  }, [pushUndo, undo, setRfEdges]);
 
   /**
    * Перенос узлов. React Flow тащит всё выделение, а сообщает только про тот
@@ -1339,7 +1382,7 @@ function EditorInner() {
     // значило бы пересобирать расстановку (и всё, что её зовёт, — вплоть до
     // слушателя клавиш) на каждый кадр перетаскивания.
     const rfNodesNow = rf.getNodes();
-    const rfEdgesNow = rf.getEdges();
+    const rfEdgesNow = edgesRef.current;
     const visible = rfNodesNow.filter((n) => nodeCanvas(n) === activeCanvas);
     if (!visible.length) return;
     // Через множество, а не поиском по списку на каждое ребро: на тысяче узлов
@@ -1374,8 +1417,15 @@ function EditorInner() {
         if (!rf.getNodes().some((n) => !n.hidden)) { toast.message(tr("editor.toasts.nothingToDraw")); return; }
         const pending = toast.loading(tr("editor.toasts.drawing"));
         try {
+          // Снимок делается с DOM, а у большого графа там лишь то, что под
+          // рукой. Собираем его целиком на время съёмки.
+          setExporting(true);
+          cardLod.rush = true;
+          await wholeGraphInDom(paneRef.current, rf);
           res = await downloadCanvasImage(rf, kind, project?.name);
         } finally {
+          cardLod.rush = false;
+          setExporting(false);
           toast.dismiss(pending);
         }
       } else {
@@ -1395,7 +1445,7 @@ function EditorInner() {
     } catch (e) {
       toast.error(e?.message || apiErrorMessage(e, "errors.export"));
     }
-  }, [id, rf, project?.name]);
+  }, [id, rf, project?.name, cardLod]);
 
   /* ---------------- derived data ---------------- */
 
@@ -1617,15 +1667,21 @@ function EditorInner() {
     return map;
   }, [nodeFacts, rfEdges, mainCanvasId, relTypes, tr]);
 
+  // Большой граф: карточки, которых в кадре слишком много, рисует холст, а
+  // размеры непоказанных считаются, а не меряются (см. components/canvas).
+  const bigGraph = rfNodes.length >= CULL_LIMIT && !exporting;
+  cardLod.expect(bigGraph);
+
   /** Всё, что в проекции карточки не зависит от конкретного узла. */
   const nodeView = useMemo(() => ({
+    big: bigGraph,
     activeCanvas, mainCanvasId, degrees, linksByNode, dateLinesByNode, canvases,
     matchesTags, matchesSearch, neighbourIds, linkSource, expandedId,
     highlight: !!q,
     cardMode: settings?.cardMode || "detailed",
     onOpenNode: openNodeById, onRename: renameNode, onResize: resizeNode,
     onFocusField: focusNodeField, onMeasure: requestMeasure,
-  }), [activeCanvas, mainCanvasId, degrees, linksByNode, dateLinesByNode, canvases,
+  }), [bigGraph, activeCanvas, mainCanvasId, degrees, linksByNode, dateLinesByNode, canvases,
       matchesTags, matchesSearch, neighbourIds, linkSource, expandedId, q,
       settings?.cardMode, openNodeById, renameNode, resizeNode, focusNodeField,
       requestMeasure]);
@@ -1680,7 +1736,7 @@ function EditorInner() {
 
       const kept = prev.get(n.id);
       const p = kept?.node.data;
-      if (kept && kept.src === n && kept.node.hidden === !onCanvas
+      if (kept && kept.src === n && kept.node.hidden === !onCanvas && kept.big === v.big
         && p.degree === degree && p.dimmed === dimmed && p.faded === faded && p.hit === hit
         && p.linking === linking && p.linkable === linkable && p.expanded === expanded
         && p.cardMode === cardMode && p.neighbours === neighbours && p.crossLinks === crossLinks
@@ -1693,8 +1749,19 @@ function EditorInner() {
         continue;
       }
 
+      // Размер и точки связи отдаём готовыми: без них React Flow обязан хоть
+      // раз отрисовать каждую карточку проекта, чтобы её измерить. Настоящий
+      // замер, когда он появится, важнее расчёта.
+      const measured = n.measured || (v.big ? {
+        width: d.width || NODE_W,
+        height: estimateCardHeight(d, { cardMode, dateLines, crossLinks, canvasLabel }),
+      } : undefined);
+
       const node = {
         ...n,
+        measured,
+        handles: v.big ? handlesFor(measured.width, measured.height) : undefined,
+        style: v.big ? placeStyle(n.position) : n.style,
         hidden: !onCanvas,
         className: linkable ? "sw-node-target" : undefined,
         data: {
@@ -1716,7 +1783,7 @@ function EditorInner() {
           onMeasure: v.onMeasure,
         },
       };
-      byId.set(n.id, { src: n, node });
+      byId.set(n.id, { src: n, node, big: v.big });
       out[i] = node;
     }
     nodeProjection.current = byId;
@@ -1733,9 +1800,19 @@ function EditorInner() {
   // видимость и приглушение чужих связей. Проекция с той же оговоркой, что и у
   // карточек: пока общая часть не менялась, ребро остаётся прежним объектом —
   // иначе перенос одного узла перерисовывал бы все линии проекта.
+  // Много связей — рисует их холст, а React Flow достаются только живые. На
+  // большом графе он рисует их всегда: пока карточку тянут, React Flow не знает,
+  // где она, и свои линии повёл бы от прежнего места.
+  const flatLines = useMemo(() => {
+    let here = 0;
+    for (const e of rfEdges) if (visibleIds.has(e.source) && visibleIds.has(e.target)) here += 1;
+    return mobile || here >= EDGE_LIMIT || rfNodes.length >= PERF_LIMIT;
+  }, [rfEdges, visibleIds, rfNodes.length, mobile]);
+  const drawLines = !exporting && (bigGraph || flatLines);
+
   const edgeView = useMemo(() => ({
-    visibleIds, selectedId: selectedNode?.id || null, neighbourIds, onPointsChange,
-  }), [visibleIds, selectedNode?.id, neighbourIds, onPointsChange]);
+    visibleIds, selectedId: selectedNode?.id || null, neighbourIds, onPointsChange, flat: flatLines,
+  }), [visibleIds, selectedNode?.id, neighbourIds, onPointsChange, flatLines]);
 
   const edgeProjection = useRef(new Map());
   const displayEdges = useMemo(() => {
@@ -1757,7 +1834,8 @@ function EditorInner() {
       // из них — это построение пути и, у подписанных, замер длины кривой.
       const kept = prev.get(e.id);
       if (kept && kept.src === e && kept.edge.hidden === hidden
-        && kept.edge.className === className && kept.edge.data.onPointsChange === v.onPointsChange) {
+        && kept.edge.className === className && kept.edge.data.onPointsChange === v.onPointsChange
+        && kept.edge.data.flat === v.flat) {
         byId.set(e.id, kept);
         out[i] = kept.edge;
         continue;
@@ -1765,7 +1843,8 @@ function EditorInner() {
       const edge = {
         ...e,
         hidden,
-        data: { ...e.data, onPointsChange: v.onPointsChange },
+        // flat — без перелива: рядом те же связи рисует холст, одним цветом.
+        data: { ...e.data, onPointsChange: v.onPointsChange, flat: v.flat },
         className,
       };
       byId.set(e.id, { src: e, edge });
@@ -2035,6 +2114,40 @@ function EditorInner() {
     focusNode(node.id);
   }, [addNode, focusNode]);
 
+  /* ---------------- большой граф на холсте ---------------- */
+
+  // Через холст: на большом графе он придерживает то, что приходит каждый кадр.
+  const onFlowNodesChange = useCallback((changes) => {
+    const now = engineRef.current ? engineRef.current.absorb(changes) : changes;
+    if (now.length) onNodesChange(now);
+  }, [onNodesChange]);
+
+  /**
+   * Клик по пустому месту. На большом графе «пустым» может оказаться и связь:
+   * живой она становится под курсором, а пальцем её касаются сразу.
+   */
+  const onPaneClick = useCallback((e) => {
+    setLinkSource(null);
+    setPreviewId(null);
+    const edge = !linkSource && engineRef.current?.edgeAt(e.clientX, e.clientY);
+    if (!edge) return;
+    setRfEdges((eds) => eds.map((x) => (
+      !!x.selected === (x.id === edge.id) ? x : { ...x, selected: x.id === edge.id }
+    )));
+    onEdgeClick(e, edge);
+  }, [linkSource, setRfEdges, onEdgeClick]);
+  const onPaneMenu = useCallback((e) => {
+    const edge = engineRef.current?.edgeAt(e.clientX, e.clientY);
+    if (edge) openEdgeMenu(e, edge); else openPaneMenu(e);
+  }, [openEdgeMenu, openPaneMenu]);
+
+  // Всё, от чего зависят краски холста. Меняется вместе с настройками целиком —
+  // а это не каждый кадр, снять цвета заново недорого.
+  const canvasIcons = useMemo(
+    () => Array.from(new Set((settings?.nodeTypes || []).map((t) => t.icon).filter(Boolean))),
+    [settings?.nodeTypes]
+  );
+
   /** Долгое нажатие: узел, связь или пустое место — у каждого своё меню. */
   useLongPress(paneRef, mobile && !!project && !showTimeline, (target, pt) => {
     const fake = { preventDefault() {}, clientX: pt.x, clientY: pt.y };
@@ -2050,7 +2163,7 @@ function EditorInner() {
       if (edge) openEdgeMenu(fake, edge);
       return;
     }
-    if (target.closest?.(".react-flow__pane")) openPaneMenu(fake);
+    if (target.closest?.(".react-flow__pane")) onPaneMenu(fake);
   });
 
   // «Назад» на телефоне снимает то, что сейчас поверх холста, по одному слою:
@@ -2411,6 +2524,7 @@ function EditorInner() {
         <div className="sw-canvas-vignette" />
         <div className="sw-canvas-grain" />
 
+        <CardLodContext.Provider value={cardLod}>
         <ReactFlow
           className={flowClass}
           connectionRadius={mobile ? 44 : 28}
@@ -2427,14 +2541,16 @@ function EditorInner() {
           // единственным способом — слева направо.
           connectionMode={ConnectionMode.Loose}
           nodes={displayNodes}
-          edges={displayEdges}
-          onNodesChange={onNodesChange}
+          // Связи, которые рисует холст, React Flow не нужны: живые отдаёт ему
+          // сам холст (syncLive в components/canvas/engine.js).
+          edges={drawLines ? EMPTY_LIST : displayEdges}
+          onNodesChange={onFlowNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           onDelete={onDelete}
           onNodeDragStart={onNodeDragStart}
           onNodeDragStop={onNodeDragStop}
-          onPaneClick={() => { setLinkSource(null); setPreviewId(null); }}
+          onPaneClick={onPaneClick}
           // Мышь: левой по пустому месту — рамка выделения, средней или
           // правой (и левой с пробелом) — двигать холст. Пальцем холст, как и
           // раньше, просто тянут.
@@ -2464,7 +2580,7 @@ function EditorInner() {
           onEdgeClick={onEdgeClick}
           onNodeContextMenu={onNodeMenu}
           onEdgeContextMenu={openEdgeMenu}
-          onPaneContextMenu={openPaneMenu}
+          onPaneContextMenu={onPaneMenu}
           onSelectionContextMenu={openSelectionMenu}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
@@ -2485,15 +2601,36 @@ function EditorInner() {
           // Виртуализация — своя, библиотечная: в DOM живёт только то, что
           // попало в кадр. На малых графах не включаем — там монтирование при
           // панорамировании стоит дороже, чем готовые карточки.
-          onlyRenderVisibleElements={rfNodes.length >= CULL_LIMIT}
+          onlyRenderVisibleElements={bigGraph}
           proOptions={PRO_OPTIONS}
           data-testid="react-flow-canvas"
         >
           <FarZoomFlag targetRef={paneRef} />
+          <CanvasLayer
+            engineRef={engineRef}
+            lod={cardLod}
+            hostRef={paneRef}
+            edges={displayEdges}
+            drawLines={drawLines}
+            flat={flatLines}
+            big={bigGraph}
+            skin={settings}
+            icons={canvasIcons}
+            untitled={tr("common.untitled")}
+            onNodesChange={onNodesChange}
+          />
           {/* Сетку React Flow перерисовывает на каждый кадр движения холста —
               на телефоне это самая дорогая часть панорамирования. */}
           {settings.showGrid && !mobile && <CanvasGrid />}
-          {!mobile && settings.showMiniMap !== false && (
+          {!mobile && settings.showMiniMap !== false && (bigGraph ? (
+            <MiniCanvas
+              engineRef={engineRef}
+              nodeColor={miniMapColor}
+              style={MINIMAP_STYLE}
+              maskColor={MINIMAP_MASK}
+              skin={settings}
+            />
+          ) : (
             <MiniMap
               pannable
               zoomable
@@ -2502,9 +2639,9 @@ function EditorInner() {
               nodeColor={miniMapColor}
               nodeBorderRadius={4}
               style={MINIMAP_STYLE}
-              maskColor="color-mix(in srgb, var(--sw-bg) 62%, transparent)"
+              maskColor={MINIMAP_MASK}
             />
-          )}
+          ))}
           {/* Кнопка сразу за мини-картой, соседом в DOM: по наведению на карту
               она проявляется через селектор «+» (index.css). Скрытая карта
               оставляет вместо себя значок — убрать её насовсем можно было и
@@ -2521,6 +2658,7 @@ function EditorInner() {
           </button>
           )}
         </ReactFlow>
+        </CardLodContext.Provider>
 
         {/* Выбрано несколько узлов — действия с ними сверху холста. Раньше
             всё это жило только в меню правой кнопки по выделению, и что с

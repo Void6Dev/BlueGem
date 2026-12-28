@@ -1313,6 +1313,62 @@ kbd {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* Строчки на месте текста: средний зум. Те же шаг и отступы — в paintHead
+   (components/canvas/paint.js), где такую карточку рисует холст. */
+.sw-node-skeleton {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 76px;
+  bottom: 14px;
+  pointer-events: none;
+  background: repeating-linear-gradient(180deg,
+    color-mix(in srgb, var(--sw-text) 9%, transparent) 0 5px, transparent 5px 17px);
+}
+.sw-node-card.is-detailed .sw-node-skeleton { top: 82px; }
+
+/* ---------------- большой граф одной картинкой ----------------
+   Холст стоит между сеткой и слоем React Flow и мышь не ловит: за неё отвечают
+   прозрачные прямоугольники карточек над ним (см. components/canvas). */
+.sw-graph-layers {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sw-graph-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.sw-node-light {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 14px;
+}
+/* Холст едет, карточки на нём нарисованы: их прямоугольники пока не нужны
+   (rest в components/canvas/engine.js). */
+.sw-nodes-resting { content-visibility: hidden; }
+.sw-carrying .react-flow__pane { cursor: grabbing; }
+.sw-mini-canvas { display: block; touch-action: none; }
+/* Образец, с которого холст снимает цвета и шрифты. Переходы выключены: краску
+   снимают сразу после смены типа, а с переходом прочитался бы цвет на полпути. */
+.sw-graph-probe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.sw-graph-probe * { transition: none !important; animation: none !important; }
+
 /* Связи на карте — фон, а не рисунок: толще, чтобы не рассыпаться в
    субпиксельную пыль, и тише, чтобы не перечёркивать плашки. Выделенная и
    наведённая возвращают себе голос. Подписи связей на таком масштабе не
